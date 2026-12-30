@@ -2,6 +2,7 @@ package id.sukiapps.hermes.data.connectors
 
 import id.sukiapps.hermes.data.audit.DangerLevel
 import id.sukiapps.hermes.data.audit.PermissionGate
+import id.sukiapps.hermes.domain.ApprovalGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -23,7 +24,11 @@ import javax.inject.Singleton
  * 0 dependensi baru.
  */
 @Singleton
-class TelegramConnector @Inject constructor() {
+class TelegramConnector @Inject constructor(
+    // v11 TIER 1 F2 — gate notifikasi sentral; PermissionGate dialog tetap
+    // sebagai lapisan kedua untuk aksi foreground.
+    private val approvalGate: ApprovalGate
+) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -64,8 +69,9 @@ class TelegramConnector @Inject constructor() {
     private data class TgResponse(val ok: Boolean = false)
 
     /**
-     * Chokepoint publik: kirim pesan — selalu lewat PermissionGate
-     * (MEDIUM, boleh diingat).
+     * Chokepoint publik: kirim pesan — selalu lewat ApprovalGate v11
+     * (notifikasi + antrean, kategori "telegram") DULU, lalu PermissionGate
+     * (MEDIUM, boleh diingat). Logika kirim tidak diubah.
      */
     suspend fun sendGated(
         gate: PermissionGate,
@@ -73,6 +79,14 @@ class TelegramConnector @Inject constructor() {
         chatId: String,
         text: String
     ): Result<Unit> {
+        val detail = "Kirim pesan ke chat $chatId:\n${text.take(200)}"
+        val approved = approvalGate.requireApproval(
+            "telegram",
+            "Kirim Telegram",
+            detail,
+            "{\"title\":\"Kirim Telegram\",\"detail\":\"${detail.take(200).replace("\"", "'")}\"}"
+        )
+        if (!approved) return Result.failure(Exception("Ditolak — dicatat di Riwayat Izin."))
         val ok = gate.request(
             "Telegram",
             "Kirim pesan ke chat $chatId:\n${text.take(200)}",
