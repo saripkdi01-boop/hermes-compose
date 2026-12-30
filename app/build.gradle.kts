@@ -130,3 +130,5 @@ chaquopy {
         )
     }
 }
+
+println("::error::DIAG-CI app-config-ok pythonVersionDetected")
