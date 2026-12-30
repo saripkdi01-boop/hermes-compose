@@ -17,30 +17,54 @@ object AgentFiles {
     const val TODO = "todo.md"
     const val AGENTS = "agents.md"
     const val FEATURES = "features.md"
-    const val SKILL = "skill.md"
+    // v11 F5: refleksi otomatis + laporan mingguan (ditulis ReflectionHelper,
+    // dibaca tab Identitas Layar Agen — editor yang sama dengan soul.md).
+    const val INSIGHTS = "insights.md"
+    const val WEEKLY = "weekly.md"
+    const val OPERATING_SYSTEM = "operating-system.md"
+    const val POLICY = "policy.md"
+    const val CODE = "code.md"
+    const val SKILL = "SKILL.md"
 
-    val ALL = listOf(SOUL, MEMORY, TODO, AGENTS, FEATURES, SKILL)
+    val ALL = listOf(
+        SOUL, MEMORY, TODO, AGENTS, FEATURES, INSIGHTS, WEEKLY,
+        OPERATING_SYSTEM, POLICY, CODE, SKILL
+    )
+
+    /** Tanda tangan sinkronisasi: berubah bila file mana pun berubah. */
+    fun signatureOf(entries: List<Triple<String, Long, Long>>): String =
+        entries.sortedBy { it.first }
+            .joinToString("|") { "${it.first}:${it.second}:${it.third}" }
+            .hashCode().toString(16)
+
+    fun signature(ctx: Context): String {
+        val d = dir(ctx)
+        val names = (ALL + (d.listFiles()
+            ?.filter { it.name.endsWith(".md") }?.map { it.name }
+            ?: emptyList())).distinct()
+        return signatureOf(names.map { n ->
+            val f = File(d, n)
+            Triple(n, if (f.exists()) f.length() else -1L,
+                if (f.exists()) f.lastModified() else 0L)
+        })
+    }
+
+    /** Semua .md: yang dikenal (ada/belum) + temuan lain di folder. */
+    fun listAll(ctx: Context): List<Pair<String, Boolean>> {
+        val d = dir(ctx)
+        val found = d.listFiles()?.filter { it.name.endsWith(".md") }
+            ?.map { it.name } ?: emptyList()
+        return (ALL + found).distinct().sorted()
+            .map { it to File(d, it).exists() }
+    }
 
     fun dir(ctx: Context): File = File(ctx.filesDir, "agent").apply { mkdirs() }
-
-    /**
-     * v19.3: features.md cukup disegarkan dari assets SEKALI per proses.
-     * Dulu disalin ulang di setiap read() (±6× per rakitan system prompt).
-     */
-    @Volatile
-    private var featuresRefreshed = false
 
     suspend fun seedIfNeeded(ctx: Context) = withContext(Dispatchers.IO) {
         val d = dir(ctx)
         for (name in ALL) {
             val f = File(d, name)
-            if (name == FEATURES && featuresRefreshed && f.exists()) continue
-            // v17: features.md adalah manual aplikasi milik app (read-only,
-            // tidak pernah diedit user) — selalu segarkan dari assets agar
-            // perbaikan manual benar-benar sampai ke instalasi lama.
-            // File lain (soul/memory/todo/agents/skill) adalah data user:
-            // hanya seed sekali, JANGAN pernah ditimpa.
-            if (!f.exists() || name == FEATURES) {
+            if (!f.exists()) {
                 try {
                     ctx.assets.open("agent/$name").use { ins ->
                         f.outputStream().use { out -> ins.copyTo(out) }
@@ -51,18 +75,17 @@ object AgentFiles {
                 }
             }
         }
-        featuresRefreshed = true
     }
 
     suspend fun read(ctx: Context, name: String): String = withContext(Dispatchers.IO) {
-        require(name in ALL) { "unknown agent file: $name" }
+        require(name.endsWith(".md") && !name.contains("/")) { "unknown agent file: $name" }
         seedIfNeeded(ctx)
         runCatching { File(dir(ctx), name).readText() }.getOrDefault("")
     }
 
     suspend fun write(ctx: Context, name: String, text: String) =
         withContext(Dispatchers.IO) {
-            require(name in ALL) { "unknown agent file: $name" }
+            require(name.endsWith(".md") && !name.contains("/")) { "unknown agent file: $name" }
             seedIfNeeded(ctx)
             File(dir(ctx), name).writeText(text)
         }
