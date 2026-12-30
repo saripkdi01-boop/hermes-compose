@@ -1,5 +1,3 @@
-import java.util.Base64
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -9,6 +7,8 @@ plugins {
     alias(libs.plugins.hilt)
     id("com.chaquo.python")
 }
+
+import java.util.Base64
 // Brand PNG disimpan sebagai teks base64 (app/brand-assets/**/*.png.b64)
 // agar snapshot repo teks bisa membawanya; task ini decode persis byte
 // aslinya ke generated res sebelum resource diproses.
