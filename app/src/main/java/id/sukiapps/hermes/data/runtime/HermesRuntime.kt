@@ -29,7 +29,7 @@ import javax.inject.Singleton
 /**
  * v7.4 — runtime nyata Hermes: CPython 3.12 tertanam (Chaquopy),
  * installer repo/tool ZIP ke sandbox filesDir, tool dinamis Python,
- * ekstrak browser, dan klien Playwright backend (bukan tertanam).
+ * ekstrak browser, dan klien Playwright MCP backend (bukan tertanam).
  */
 @Singleton
 class HermesRuntime @Inject constructor(
@@ -458,7 +458,7 @@ class HermesRuntime @Inject constructor(
 
     /**
      * Playwright TIDAK tertanam Android. Kontrak backend bridge:
-     * POST {backend}/browser {action,url} -> {ok,text,screenshot_url}.
+     * POST {backend}/browser (Playwright MCP resmi di backend) {action,url} -> {ok,text,screenshot_url}.
      * Backend mati = gagal manusiawi, bukan klaim jalan.
      */
     suspend fun browserBackend(
@@ -477,10 +477,10 @@ class HermesRuntime @Inject constructor(
             http.newCall(req).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 if (resp.isSuccessful) {
-                    "Playwright backend ($action $url): " +
+                    "Playwright MCP backend ($action $url): " +
                         SecretRedact.redact(text.take(4_000)) to true
                 } else {
-                    "Playwright backend menolak HTTP ${resp.code}: " +
+                    "Playwright MCP backend menolak HTTP ${resp.code}: " +
                         text.take(300) to false
                 }
             }

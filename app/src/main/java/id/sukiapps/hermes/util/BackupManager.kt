@@ -72,10 +72,27 @@ class BackupManager @Inject constructor(
             zos.write(prefsJson.toString().toByteArray(Charsets.UTF_8))
             zos.closeEntry()
 
+            // code69 backup full v2: File Agent/memory/skill/project di filesDir
+            // (kecuali backups & secret), manifest checksum SHA-256 per file.
+            val manifest = JSONObject()
+            val skip = setOf("backups")
+            ctx.filesDir.walkTopDown().forEach { f ->
+                if (!f.isFile) return@forEach
+                val rel = f.relativeTo(ctx.filesDir).path.replace('\\', '/')
+                if (rel.substringBefore('/') in skip) return@forEach
+                if (rel.contains("keyvault", true) || rel.contains("secret", true)) return@forEach
+                if (f.length() > 20L * 1024 * 1024) return@forEach
+                val entry = "files/$rel"
+                addFile(zos, f, entry)
+                manifest.put(entry, sha256(f))
+            }
             val info = JSONObject()
                 .put("app", APP_ID)
-                .put("version", 1)
+                .put("version", 2)
+                .put("app_version", "20.5-code69")
                 .put("created_at", System.currentTimeMillis())
+                .put("checksum_sha256", manifest)
+                .put("secrets", "tidak diekspor; API key masuk ulang")
             zos.putNextEntry(ZipEntry(INFO_ENTRY))
             zos.write(info.toString().toByteArray(Charsets.UTF_8))
             zos.closeEntry()
@@ -107,6 +124,13 @@ class BackupManager @Inject constructor(
             return Result(false, "File bukan backup Hermes yang valid.")
         }
 
+        // Rollback snapshot sebelum menimpa apa pun.
+        runCatching {
+            val rb = File(ctx.filesDir, "backups").apply { mkdirs() }
+            val cur = ctx.getDatabasePath(HermesDatabase.DB_NAME)
+            if (cur.isFile) cur.copyTo(
+                File(rb, "rollback-${System.currentTimeMillis()}.db"), overwrite = true)
+        }
         try { db.close() } catch (e: Exception) { /* abaikan */ }
 
         val dbFile = ctx.getDatabasePath(HermesDatabase.DB_NAME)
@@ -139,6 +163,25 @@ class BackupManager @Inject constructor(
                 }
                 prefs.importFromBackup(map)
             }
+            // code69: pulihkan files/ (File Agent, memory, skill, project)
+            // dengan verifikasi checksum bila manifest ada; path traversal ditolak.
+            val infoRaw = zf.getEntry(INFO_ENTRY)?.let {
+                zf.getInputStream(it).bufferedReader(Charsets.UTF_8).readText()
+            }
+            val checks = infoRaw?.let { JSONObject(it).optJSONObject("checksum_sha256") }
+            val all = zf.entries()
+            while (all.hasMoreElements()) {
+                val e = all.nextElement()
+                if (!e.name.startsWith("files/") || e.isDirectory) continue
+                val rel = e.name.removePrefix("files/")
+                if (rel.contains("..")) continue
+                val dest = File(ctx.filesDir, rel)
+                dest.parentFile?.mkdirs()
+                val bytes = zf.getInputStream(e).readBytes()
+                val want = checks?.optString(e.name).orEmpty()
+                if (want.isNotBlank() && sha256(bytes) != want) continue
+                dest.writeBytes(bytes)
+            }
         }
         Result(true, "Restore berhasil. Mulai ulang aplikasi untuk menerapkan.")
     }.getOrElse { e ->
@@ -152,6 +195,18 @@ class BackupManager @Inject constructor(
         return dir.listFiles { f -> f.isFile && f.name.endsWith(".zip") }
             ?.sortedByDescending { it.lastModified() } ?: emptyList()
     }
+
+    /** Preview konflik import: daftar isi paket tanpa menimpa apa pun. */
+    fun preview(zipFile: File): List<String> = runCatching {
+        ZipFile(zipFile).use { zf ->
+            zf.entries().toList().map { it.name }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun sha256(f: File): String = sha256(f.readBytes())
+    private fun sha256(b: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(b)
+            .joinToString("") { "%02x".format(it) }
 
     private fun addFile(zos: ZipOutputStream, file: File, entryName: String) {
         if (!file.isFile) return
