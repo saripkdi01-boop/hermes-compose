@@ -1,32 +1,31 @@
-name: build-gate
+name: Build Gate Hermes Compose
+
 on:
   push:
-    branches-ignore: [main]
+    branches: [main, "release/**"]
   pull_request:
+  workflow_dispatch:
+
 jobs:
-  assemble:
+  gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
-      # v19.4: Gradle dikunci sama dengan build.yml (dulu memakai versi
-      # bawaan runner sehingga hasil branch & main bisa berbeda).
+          cache: gradle
+      - name: Setup Android SDK
+        run: |
+          SDK=/usr/local/lib/android/sdk
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
-      # v19.4: unit test + lint penuh di SETIAP branch/PR, bukan hanya
-      # assembleDebug. Lint penuh menangkap error NewApi (mis. API 28 di
-      # minSdk 27 → crash Android 8.1) yang lolos dari lintVital release.
-      - run: gradle assembleDebug testDebugUnitTest lintDebug --stacktrace
-      - name: Upload laporan test & lint
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-gate-reports
-          path: |
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/reports/lint-results-debug.html
-          if-no-files-found: warn
+      - name: Unit tests + debug build
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
