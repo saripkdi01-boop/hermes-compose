@@ -78,6 +78,17 @@ fun FeatureRequestScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
+                "Status tahap: " + when {
+                    state.pushing -> "4/5 push ke GitHub (setelah izin PermissionGate)…"
+                    state.generating -> "2/5 AI membuat draf patch…"
+                    state.files.isNotEmpty() ->
+                        "3/5 draf siap — review kamu menentukan push atau tidak"
+                    else -> "1/5 tulis permintaan (belum ada perubahan)"
+                } + " • 5/5 auto-build di GitHub Actions setelah push.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
                 "Tulis maumu dengan bahasa biasa — AI buatkan draf file-nya. " +
                     "AI hanya kenal ringkasan fitur (bukan full source), jadi " +
                     "ini cocok untuk perubahan KECIL. Selalu review draf " +
