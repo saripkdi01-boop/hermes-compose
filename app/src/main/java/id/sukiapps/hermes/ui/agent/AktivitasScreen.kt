@@ -64,7 +64,7 @@ fun AktivitasScreen(
                 .padding(pad)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TodoSection(
                 title = "Sedang dikerjakan (${active.size})",
@@ -109,7 +109,7 @@ private fun TodoSection(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp)
+                modifier = Modifier.padding(12.dp)
             )
         }
     } else {
