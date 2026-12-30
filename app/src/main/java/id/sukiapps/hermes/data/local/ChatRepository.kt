@@ -1,5 +1,6 @@
 package id.sukiapps.hermes.data.local
 
+import id.sukiapps.hermes.data.agent.ActivityLogger
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,7 +12,9 @@ import javax.inject.Singleton
 @Singleton
 class ChatRepository @Inject constructor(
     private val dao: HermesDao,
-    private val prefs: AppPrefs
+    private val prefs: AppPrefs,
+    // v10: jejak aktivitas (tab ① Layar Agen) untuk pesan user.
+    private val activity: ActivityLogger
 ) {
     fun conversations(): Flow<List<ConversationEntity>> = dao.allConversations()
 
@@ -26,42 +29,28 @@ class ChatRepository @Inject constructor(
         dao.lastMessages(convId, n).reversed()
 
     /** Buat percakapan baru; kembalikan id. */
-    suspend fun newConversation(
-        title: String,
-        persona: String?,
-        incognito: Boolean = false
-    ): Long {
+    suspend fun newConversation(title: String, persona: String?): Long {
         val now = System.currentTimeMillis()
         return dao.insertConversation(
             ConversationEntity(
                 title = title.ifBlank { "Percakapan baru" },
                 createdAt = now,
                 updatedAt = now,
-                persona = persona?.ifBlank { null },
-                incognito = incognito
+                persona = persona?.ifBlank { null }
             )
         )
-    }
-
-    /**
-     * v19: hapus permanen semua percakapan incognito + pesannya.
-     * Dipanggil saat aplikasi/ViewModel chat dimulai (membersihkan sisa
-     * sesi incognito yang tertinggal karena aplikasi tertutup mendadak)
-     * dan hasilnya: tidak ada jejak incognito yang bertahan antar-sesi.
-     */
-    suspend fun purgeIncognito() {
-        val ids = dao.incognitoIds()
-        if (ids.isEmpty()) return
-        ids.forEach { dao.deleteMessagesByConv(it) }
-        dao.deleteIncognitoConversations()
-        if (prefs.currentConvId in ids) prefs.currentConvId = -1L
     }
 
     suspend fun addMessage(
         convId: Long,
         role: String,
         content: String,
-        attachmentPath: String? = null
+        attachmentPath: String? = null,
+        // v10: konteks balasan (reply quote). Default null → semua
+        // pemanggil lama tetap kompilasi tanpa perubahan.
+        replyToId: Long? = null,
+        replyToExcerpt: String? = null,
+        forwardedFrom: String? = null
     ): Long {
         val id = dao.insertMessage(
             MessageEntity(
@@ -69,12 +58,57 @@ class ChatRepository @Inject constructor(
                 role = role,
                 content = content,
                 createdAt = System.currentTimeMillis(),
-                attachmentPath = attachmentPath
+                attachmentPath = attachmentPath,
+                replyToId = replyToId,
+                replyToExcerpt = replyToExcerpt,
+                forwardedFrom = forwardedFrom
             )
         )
         dao.touchConversation(convId, System.currentTimeMillis())
+        // v10: catat pesan user ke aktivitas (best-effort).
+        if (role == "user") {
+            try {
+                activity.log(
+                    title = if (replyToId != null) "Membalas pesan" else "Pesan dikirim",
+                    snippet = content.take(80),
+                    icon = "chat",
+                    refId = convId
+                )
+            } catch (e: Exception) {
+                // Jangan gagalkan pengiriman pesan.
+            }
+        }
         return id
     }
+
+    /** v10: satu pesan by id (kutipan reply). */
+    suspend fun messageById(id: Long): MessageEntity? = dao.messageById(id)
+
+    /** v10: seluruh pesan satu thread ASC (untuk konteks ±4 sekitar kutipan). */
+    suspend fun messagesByConvOnce(convId: Long): List<MessageEntity> =
+        dao.messagesByConvOnce(convId)
+
+    /** v11: daftar percakapan sekali baca (untuk worker brief mingguan/harian). */
+    suspend fun allConversationsOnce(): List<ConversationEntity> =
+        dao.allConversationsOnce()
+
+    /** v11: segarkan updated_at percakapan (untuk worker brief). */
+    suspend fun touch(id: Long) =
+        dao.touchConversation(id, System.currentTimeMillis())
+
+    /** v10: hapus satu pesan (menu "Hapus" di bubble). */
+    suspend fun deleteMessage(id: Long) = dao.deleteMessageById(id)
+
+    suspend fun setReaction(id: Long, reaction: String?) =
+        dao.updateReaction(id, reaction)
+
+    /** v8: teruskan pesan ke percakapan tujuan sebagai pesan user. */
+    suspend fun forwardMessage(
+        targetConvId: Long, content: String, forwardedFrom: String
+    ): Long = addMessage(
+        targetConvId, "user", content,
+        forwardedFrom = forwardedFrom
+    )
 
     suspend fun updateMessageContent(id: Long, content: String) =
         dao.updateMessageContent(id, content)
@@ -88,16 +122,6 @@ class ChatRepository @Inject constructor(
         dao.updateMessageContent(msgId, newText)
         dao.touchConversation(convId, System.currentTimeMillis())
     }
-
-    /** v19.1: hapus semua pesan setelah [afterId] (dipakai regenerate). */
-    suspend fun deleteMessagesAfter(convId: Long, afterId: Long) {
-        dao.deleteMessagesAfter(convId, afterId)
-        dao.touchConversation(convId, System.currentTimeMillis())
-    }
-
-    /** v20.1: cari pesan riwayat (tanpa incognito) untuk tool session_search. */
-    suspend fun searchMessages(query: String, limit: Int): List<MessageHit> =
-        dao.searchMessages(id.sukiapps.hermes.tool.SessionSearch.escapeLike(query), limit)
 
     suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
 
