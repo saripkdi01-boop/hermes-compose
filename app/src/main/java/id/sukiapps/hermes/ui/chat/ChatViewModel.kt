@@ -9,14 +9,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import id.sukiapps.hermes.data.notif.ExecNotifier
 import id.sukiapps.hermes.data.store.ExecutionLog
 import id.sukiapps.hermes.data.agent.MemoryWriter
-import id.sukiapps.hermes.data.agent.AgentFiles
 import id.sukiapps.hermes.data.agent.SoulPrompt
 import id.sukiapps.hermes.data.audit.DangerLevel
 import id.sukiapps.hermes.data.audit.PermissionGate
 import id.sukiapps.hermes.data.connectors.UpinConnector
 import id.sukiapps.hermes.data.local.AppPrefs
 import id.sukiapps.hermes.data.local.ChatRepository
-import id.sukiapps.hermes.data.local.ReactionStore
 import id.sukiapps.hermes.domain.AIProvider
 import id.sukiapps.hermes.domain.AIHttpException
 import id.sukiapps.hermes.domain.ChatMessage
@@ -49,7 +47,7 @@ data class AttachmentItem(
     val imageBase64: String? = null,
     val textContent: String? = null
 ) {
-    enum class Kind { IMAGE, TEXT, FILE }
+    enum class Kind { IMAGE, VIDEO, AUDIO, TEXT, FILE }
 }
 
 data class UiMessage(
@@ -66,16 +64,35 @@ data class UiMessage(
     val replyToId: Long? = null,
     val replyToSnippet: String? = null,
     val reaction: String? = null,
+    val forwardedFrom: String? = null,
     val options: List<String>? = null,
     val selectedOption: Int? = null,
     val fileMeta: FileMeta? = null
+) {
+    /** Alias timestamp untuk grouping ChatScreen. */
+    val createdAt: Long get() = timestamp
+}
+
+/** Draf balasan berkutipan (strip di atas InputBar). */
+data class ReplyDraft(
+    val messageId: Long,
+    val senderName: String,
+    val excerpt: String
+)
+
+data class ToolEventUi(
+    val name: String,
+    val phase: String,
+    val ok: Boolean,
+    val durationMs: Long,
+    val summary: String,
+    val label: String
 )
 
 data class ChatUiState(
     val convId: Long = -1L,
     val title: String = "Percakapan baru",
     val model: String = "",
-    val availableModels: List<String> = emptyList(),
     val persona: String = "",
     val messages: List<UiMessage> = emptyList(),
     val isStreaming: Boolean = false,
@@ -84,14 +101,22 @@ data class ChatUiState(
     val tokenEstimate: Int = 0,
     // v9.4: Upin sedang ditanya (polling jawaban)
     val upinBusy: Boolean = false,
-    // Sprint 1 Gate 2: ringkasan event tool terakhir (chip di layar chat)
-    val toolEvent: String? = null,
-    // v19: percakapan aktif adalah incognito (tidak masuk riwayat &
-    // ingatan Jiwa; dihapus permanen saat pindah chat).
-    val incognito: Boolean = false,
-    // v19.3 (Jiwa): ≤2 tugas aktif dari todo.md → saran proaktif di layar
-    // chat kosong ("Bantu aku: …").
-    val todoSuggestions: List<String> = emptyList()
+    // Daftar event tool giliran terakhir; tetap terlihat setelah
+    // jawaban selesai sampai pesan berikutnya, tidak disimpan ke pesan.
+    val toolEvents: List<ToolEventUi> = emptyList(),
+    val toolSupport: String = "UNKNOWN",
+    // Upgrade 30 Des 2026: catatan transparansi konteks (ringkasan/
+    // pemotongan) — user tahu persis apa yang dikirim ke provider.
+    val contextNote: String? = null,
+    val replyDraft: ReplyDraft? = null,
+    val sendFailed: Boolean = false,
+    val browseOfferUrl: String? = null,
+    // v7.4 steering: pesan sela menunggu pilihan + antrean.
+    val steerPendingText: String? = null,
+    val queuedText: String? = null
+    // 14.22: Mode Agen lama (agentMode/agentStatus + runAgentSession)
+    // DIHAPUS — satu-satunya Mode Agen kini saklar di ChatScreen yang
+    // mengarah ke mesin agen tunggal (ManusViewModel.submitAndRun).
 )
 
 @HiltViewModel
@@ -104,18 +129,9 @@ class ChatViewModel @Inject constructor(
     private val upin: UpinConnector,
     private val gate: PermissionGate,
     private val execNotifier: ExecNotifier,
-    private val reactionStore: ReactionStore
+    private val reminders: id.sukiapps.hermes.data.local.ReminderRepository,
+    private val webFetch: id.sukiapps.hermes.data.connectors.WebFetchConnector
 ) : ViewModel() {
-
-    // v19.2: reaksi emoji per pesan + emoji "baru dipakai" (picker composer).
-    val reactions: StateFlow<Map<Long, String>> = reactionStore.reactions
-    val recentEmojis: StateFlow<List<String>> = reactionStore.recent
-
-    /** Pasang/lepas reaksi. Chat incognito: hanya di memori (tanpa jejak). */
-    fun toggleReaction(msgId: Long, emoji: String) =
-        reactionStore.toggle(msgId, emoji, persist = !_state.value.incognito)
-
-    fun noteEmojiUsed(emoji: String) = reactionStore.noteUsed(emoji)
 
     // v14.10: throttle notifikasi eksekusi (timestamp terakhir per kategori).
     private var lastPromptNotifAt = 0L
@@ -168,8 +184,10 @@ class ChatViewModel @Inject constructor(
     val attachmentsFlow: StateFlow<List<AttachmentItem>> = _attachmentsFlow.asStateFlow()
 
     private var streamJob: Job? = null
-    // v19.1: penjaga kirim-ganda (lihat send/regenerate).
-    private var sendInFlight = false
+    private val generation =
+        id.sukiapps.hermes.domain.runtime.GenerationToken()
+    @Volatile private var activeGeneration = 0L
+    private var lastPrompt: String = ""
     private var collectJob: Job? = null
     // v9.4: job polling jawaban Upin (dibatalkan saat kirim lain/keluar layar)
     private var upinJob: Job? = null
@@ -181,67 +199,27 @@ class ChatViewModel @Inject constructor(
 
     init {
         _state.update {
-            it.copy(
-                model = prefs.model,
-                persona = prefs.persona,
-                availableModels = prefs.cachedModels() ?: emptyList()
-            )
+            it.copy(model = prefs.model, persona = prefs.persona, toolSupport = prefs.toolSupport(prefs.model))
         }
         openConversation(prefs.currentConvId)
-        loadTodoSuggestions()
-        // v19: bersihkan sisa percakapan incognito dari sesi sebelumnya
-        // (mis. aplikasi tertutup saat incognito masih aktif). Bila
-        // percakapan yang sedang terbuka ternyata incognito sisa, reset
-        // ke chat baru setelah pembersihan selesai.
-        viewModelScope.launch(Dispatchers.IO) {
-            repo.purgeIncognito()
-            if (prefs.currentConvId <= 0 && _state.value.incognito) {
-                withContext(Dispatchers.Main) { openConversation(-1L) }
-            }
-        }
     }
 
     fun refreshSettings() {
-        _state.update {
-            it.copy(
-                model = prefs.model,
-                persona = prefs.persona,
-                availableModels = prefs.cachedModels() ?: emptyList()
-            )
-        }
-    }
-
-    /**
-     * v19: bila percakapan aktif adalah incognito dan user pindah ke
-     * percakapan lain, incognito dihapus permanen (pesan + barisnya) —
-     * tanpa write-back ingatan Jiwa sama sekali.
-     */
-    private fun discardIncognitoIfLeaving(targetId: Long) {
-        val s = _state.value
-        if (s.incognito && s.convId > 0 && s.convId != targetId) {
-            val doomed = s.convId
-            viewModelScope.launch(Dispatchers.IO) { repo.deleteConversation(doomed) }
-        }
+        _state.update { it.copy(model = prefs.model, persona = prefs.persona, toolSupport = prefs.toolSupport(prefs.model)) }
     }
 
     /** Buka percakapan; -1 = baru (belum disimpan sampai pesan pertama). */
     fun openConversation(convId: Long) {
-        discardIncognitoIfLeaving(convId)
         stopStream()
         collectJob?.cancel()
         if (convId <= 0) {
             _state.update {
-                ChatUiState(
-                    model = prefs.model,
-                    persona = prefs.persona,
-                    todoSuggestions = it.todoSuggestions
-                )
+                ChatUiState(model = prefs.model, persona = prefs.persona, toolSupport = prefs.toolSupport(prefs.model))
             }
             prefs.currentConvId = -1L
             return
         }
         prefs.currentConvId = convId
-        userMsgCount = 0
         collectJob = viewModelScope.launch {
             repo.messages(convId).collect { list ->
                 val conv = repo.conversation(convId)
@@ -249,14 +227,17 @@ class ChatViewModel @Inject constructor(
                     it.copy(
                         convId = convId,
                         title = conv?.title ?: "Percakapan",
-                        incognito = conv?.incognito ?: false,
                         messages = list.map { m ->
                             UiMessage(
                                 id = m.id,
                         timestamp = m.createdAt,
                                 role = m.role,
                                 content = m.content,
-                                attachmentSummary = m.attachmentPath
+                                attachmentSummary = m.attachmentPath,
+                                replyToId = m.replyToId,
+                                replyToSnippet = m.replyToExcerpt,
+                                reaction = m.reaction,
+                                forwardedFrom = m.forwardedFrom
                             )
                         },
                         error = null
@@ -269,10 +250,9 @@ class ChatViewModel @Inject constructor(
 
     fun newConversation() {
         // Chat lama "ditutup" → coba tulis ingatan dari 10 pesan terakhir.
-        // v19: chat incognito TIDAK pernah ditulis ke ingatan Jiwa.
         cancelUpin()
         val oldId = _state.value.convId
-        if (oldId > 0 && !_state.value.incognito) {
+        if (oldId > 0) {
             viewModelScope.launch(Dispatchers.IO) {
                 val snapshot = repo.lastMessages(oldId, 10)
                     .map { ChatMessage(it.role, it.content) }
@@ -282,49 +262,6 @@ class ChatViewModel @Inject constructor(
         soulCache = null
         clearAttachments()
         openConversation(-1L)
-        loadTodoSuggestions()
-    }
-
-    /** v19.3: baca ulang tugas aktif (todo.md) untuk saran proaktif. */
-    private fun loadTodoSuggestions() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val todos = runCatching {
-                SoulPrompt.activeTodos(AgentFiles.read(appCtx, AgentFiles.TODO))
-                    .take(2)
-                    .map { if (it.length > 60) it.take(59) + "…" else it }
-            }.getOrDefault(emptyList())
-            _state.update { it.copy(todoSuggestions = todos) }
-        }
-    }
-
-    /** v19.3: preferensi "Bacakan jawaban otomatis" (dibaca layar chat). */
-    fun ttsAutoEnabled(): Boolean = prefs.ttsAuto
-
-    /**
-     * v19: mulai chat incognito. Baris percakapan dibuat langsung dengan
-     * flag incognito supaya seluruh mesin kirim/streaming bekerja seperti
-     * biasa; bedanya: tidak tampil di riwayat/pencarian/backup, tidak
-     * ditulis ke ingatan Jiwa, dan dihapus permanen saat user pindah
-     * chat (atau saat aplikasi dimulai ulang — lihat init).
-     */
-    fun startIncognito() {
-        cancelUpin()
-        val oldId = _state.value.convId
-        if (oldId > 0 && !_state.value.incognito) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val snapshot = repo.lastMessages(oldId, 10)
-                    .map { ChatMessage(it.role, it.content) }
-                memoryWriter.maybeWriteBack(snapshot)
-            }
-        }
-        soulCache = null
-        clearAttachments()
-        viewModelScope.launch {
-            val id = withContext(Dispatchers.IO) {
-                repo.newConversation("Incognito", prefs.persona, incognito = true)
-            }
-            openConversation(id)
-        }
     }
 
     // ---------- lampiran ----------
@@ -333,12 +270,20 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             val info = FileUtil.info(appCtx, uri)
             val lower = info.name.lowercase()
-            val kind = when {
-                info.mime?.startsWith("image/") == true -> AttachmentItem.Kind.IMAGE
-                lower.endsWith(".txt") || lower.endsWith(".md") ||
-                    lower.endsWith(".json") || lower.endsWith(".csv") ||
-                    info.mime?.startsWith("text/") == true -> AttachmentItem.Kind.TEXT
-                else -> AttachmentItem.Kind.FILE
+            val kind = when (
+                id.sukiapps.hermes.domain.chat.ComposerCore
+                    .kindOf(info.mime, info.name)
+            ) {
+                id.sukiapps.hermes.domain.chat.ComposerCore
+                    .AttachKind.IMAGE -> AttachmentItem.Kind.IMAGE
+                id.sukiapps.hermes.domain.chat.ComposerCore
+                    .AttachKind.VIDEO -> AttachmentItem.Kind.VIDEO
+                id.sukiapps.hermes.domain.chat.ComposerCore
+                    .AttachKind.AUDIO -> AttachmentItem.Kind.AUDIO
+                id.sukiapps.hermes.domain.chat.ComposerCore
+                    .AttachKind.TEXT -> AttachmentItem.Kind.TEXT
+                id.sukiapps.hermes.domain.chat.ComposerCore
+                    .AttachKind.FILE -> AttachmentItem.Kind.FILE
             }
             val item = when (kind) {
                 AttachmentItem.Kind.IMAGE ->
@@ -347,6 +292,7 @@ class ChatViewModel @Inject constructor(
                 AttachmentItem.Kind.TEXT ->
                     AttachmentItem(uri, info.name, info.size, info.mime, kind,
                         textContent = FileUtil.readText(appCtx, uri))
+                AttachmentItem.Kind.VIDEO, AttachmentItem.Kind.AUDIO,
                 AttachmentItem.Kind.FILE ->
                     AttachmentItem(uri, info.name, info.size, info.mime, kind)
             }
@@ -369,57 +315,67 @@ class ChatViewModel @Inject constructor(
 
     // ---------- kirim ----------
 
+    // Upgrade 30 Des 2026: guard anti-duplikat — tap ganda / kirim
+    // beruntun tidak boleh membuat dua pesan user + dua stream.
+    private val sendInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun send(text: String) {
         val prompt = text.trim()
         if (prompt.isEmpty() && attachments.isEmpty()) return
-        // v19.1 (audit P1): isStreaming baru true setelah pesan user ditulis
-        // ke DB, jadi ketukan ganda cepat dulu bisa mengirim dua kali.
-        if (_state.value.isStreaming || sendInFlight) return
-        sendInFlight = true
+        if (_state.value.isStreaming) {
+            // Steering: jangan tolak diam-diam; tawarkan sela/antre/batal.
+            _state.update { it.copy(steerPendingText = prompt) }
+            return
+        }
+        if (!sendInFlight.compareAndSet(false, true)) return
         cancelUpin() // kirim pesan lain → hentikan polling Upin
+        // Tawaran browse: pola "cek halaman <url>" (konfirmasi dulu).
+        Regex("(?i)cek halaman\\s+(https?://\\S+)").find(prompt)?.let { m ->
+            _state.update { it.copy(browseOfferUrl = m.groupValues[1]) }
+        }
         val atts = attachments.toList()
         clearAttachments()
         viewModelScope.launch {
             try {
                 sendInternal(prompt, atts)
             } finally {
-                sendInFlight = false
+                sendInFlight.set(false)
             }
         }
     }
 
-    /**
-     * Kirim ulang: jawaban baru untuk pesan user terakhir (tanpa duplikat).
-     *
-     * v19.1 (audit P1): dulu jawaban lama tetap tersimpan dan jawaban baru
-     * ditambahkan di bawahnya (dua jawaban untuk satu pertanyaan), dan
-     * riwayat yang dikirim ke model memuat pertanyaan yang sama dua kali
-     * (sekali di history, sekali sebagai prompt). Sekarang jawaban setelah
-     * pesan user terakhir dihapus dulu — pola yang sama dengan Edit.
-     */
+    /** Kirim ulang: jawaban baru untuk pesan user terakhir (tanpa duplikat). */
     fun regenerate() {
         val s = _state.value
-        if (s.isStreaming || sendInFlight || s.convId <= 0) return
+        if (s.isStreaming || s.convId <= 0) return
         val lastUser = s.messages.lastOrNull { it.role == "user" } ?: return
-        sendInFlight = true
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    repo.deleteMessagesAfter(s.convId, lastUser.id)
-                }
-                streamReply(s.convId, lastUser.content, emptyList())
-            } finally {
-                sendInFlight = false
-            }
-        }
+        viewModelScope.launch { streamReply(s.convId, lastUser.content, emptyList()) }
     }
 
     /** Coba lagi setelah error: sama seperti regenerate. */
     fun retry() = regenerate()
 
-    /** Fase 2: tutup kartu error inline (snackbar tetap jalan sendiri). */
-    fun clearError() {
-        _state.update { it.copy(error = null) }
+    /**
+     * Lanjutkan eksplorasi setelah sintesis bukti sementara.
+     * Konteks percakapan + ringkasan tool diteruskan; model dilarang
+     * mengulang tool yang sudah berhasil pada giliran sebelumnya.
+     */
+    fun continueExploration() {
+        val s = _state.value
+        if (s.isStreaming || s.convId <= 0) return
+        val lastUser = s.messages.lastOrNull { it.role == "user" } ?: return
+        val evidence = s.toolEvents
+            .filter { it.name != "synthesis" }
+            .map {
+                id.sukiapps.hermes.domain.tools.ToolEvidence(
+                    name = it.name,
+                    ok = it.ok,
+                    summary = it.summary
+                )
+            }
+        val prompt = id.sukiapps.hermes.domain.tools.ToolLoopPolicy
+            .continuationPrompt(lastUser.content, evidence)
+        viewModelScope.launch { streamReply(s.convId, prompt, emptyList()) }
     }
 
     /** Edit pesan user lalu kirim ulang (jawaban setelahnya dihapus & dibuat baru). */
@@ -435,11 +391,56 @@ class ChatViewModel @Inject constructor(
     }
 
     fun stopStream() {
+        generation.invalidate()
         streamJob?.cancel()
         streamJob = null
         if (_state.value.isStreaming) {
             _state.update { it.copy(isStreaming = false) }
         }
+    }
+
+    /** Sela sekarang: batalkan tahap aman, gabungkan koreksi ke tugas sama. */
+    fun steerInterrupt() {
+        val correction = _state.value.steerPendingText ?: return
+        val convId = _state.value.convId
+        val evidence = _state.value.toolEvents
+            .filter { it.name != "synthesis" }
+            .map { it.name to it.ok }
+        generation.invalidate()
+        streamJob?.cancel(); streamJob = null
+        _state.update {
+            it.copy(
+                steerPendingText = null, isStreaming = false,
+                toolEvents = it.toolEvents + ToolEventUi(
+                    name = "steer", phase = "RUNNING", ok = false,
+                    durationMs = 0,
+                    summary = "Disela — menggabungkan koreksi ke tugas yang sama…",
+                    label = "Disela"
+                )
+            )
+        }
+        val merged = id.sukiapps.hermes.domain.runtime.SteeringCore
+            .mergePrompt(lastPrompt, correction, evidence)
+        viewModelScope.launch {
+            if (convId > 0) {
+                repo.addMessage(convId, "user", "[Sela] $correction", null)
+                streamReply(convId, merged, emptyList())
+            }
+        }
+    }
+
+    fun steerQueue() {
+        val text = _state.value.steerPendingText ?: return
+        _state.update { it.copy(steerPendingText = null, queuedText = text) }
+    }
+
+    fun steerCancelTask() {
+        _state.update { it.copy(steerPendingText = null, queuedText = null) }
+        stopStream()
+    }
+
+    fun steerDismiss() {
+        _state.update { it.copy(steerPendingText = null) }
     }
 
     // ---------- v9.4: Tanya Upin ----------
@@ -508,7 +509,7 @@ class ChatViewModel @Inject constructor(
                 withContext(NonCancellable + Dispatchers.IO) {
                     val cid = _state.value.convId
                     if (cid > 0) repo.addMessage(cid, "assistant", msg, null)
-                    else _state.update { it.copy(error = msg) }
+                    else _state.update { it.copy(error = msg, sendFailed = true) }
                 }
             } finally {
                 withContext(NonCancellable) {
@@ -553,11 +554,7 @@ class ChatViewModel @Inject constructor(
         var convId = _state.value.convId
         if (convId <= 0) {
             convId = withContext(Dispatchers.IO) {
-                repo.newConversation(
-                    repo.makeTitle(prompt.ifBlank { "Lampiran" }),
-                    prefs.persona,
-                    incognito = _state.value.incognito
-                )
+                repo.newConversation(repo.makeTitle(prompt.ifBlank { "Lampiran" }), prefs.persona)
             }
             prefs.currentConvId = convId
             openConversation(convId)
@@ -580,35 +577,83 @@ class ChatViewModel @Inject constructor(
         val attSummary = if (atts.isEmpty()) null else
             atts.joinToString(", ") { "${it.name} (${FileUtil.formatSize(it.size)})" }
 
+        val reply = _state.value.replyDraft
+        if (reply != null) clearReplyDraft()
+        val promptWithReply = if (reply == null) fullPrompt else
+            id.sukiapps.hermes.domain.chat.MessageActionsCore
+                .replyPrompt(reply.senderName, reply.excerpt, fullPrompt)
         withContext(Dispatchers.IO) {
-            repo.addMessage(convId, "user", fullPrompt, attSummary)
+            repo.addMessage(
+                convId, "user", promptWithReply, attSummary,
+                replyToId = reply?.messageId,
+                replyToExcerpt = reply?.excerpt
+            )
         }
         // Tiap 10 pesan user → coba tulis ingatan (murah, fire-and-forget).
-        // v19: pesan incognito tidak pernah ditulis ke ingatan Jiwa.
         userMsgCount++
-        if (userMsgCount % 10 == 0 && !_state.value.incognito) {
+        if (userMsgCount % 10 == 0) {
             viewModelScope.launch(Dispatchers.IO) {
                 val snapshot = repo.lastMessages(convId, 10)
                     .map { ChatMessage(it.role, it.content) }
                 memoryWriter.maybeWriteBack(snapshot)
             }
         }
-        // Chat biasa SELALU lewat streamReply (tugas agen hanya di tab Agent).
-        streamReply(convId, fullPrompt, imageB64s)
+        // 14.22: chat biasa SELALU lewat streamReply. Mode Agen tidak lagi
+        // bercabang di sini — kiriman agen ditangani ChatScreen langsung
+        // ke ManusViewModel.submitAndRun (mesin agen tunggal).
+        streamReply(convId, promptWithReply, imageB64s)
     }
 
-    /**
-     * Rakit system prompt jiwa untuk pesan INI.
-     *
-     * v19.3: dulu dirakit sekali per percakapan memakai pesan pertama, jadi
-     * ingatan yang dipilih tidak pernah mengikuti topik berikutnya dan fakta
-     * yang baru ditulis MemoryWriter baru terpakai di percakapan lain.
-     * Merakit ulang kini murah (file kecil; features.md tidak lagi disalin
-     * ulang), dan bagian dinamis diletakkan di akhir prompt.
-     */
-    private suspend fun getSoulPrompt(convId: Long, prompt: String): String {
-        val built = SoulPrompt.build(appCtx, prompt)
-        soulCache = convId to built
+    // ---------- Agen di chat utama (14.22: mesin tunggal) ----------
+    //
+    // Jalur ini SENGAJA tidak memakai LLM sama sekali: goal diteruskan ke
+    // mesin Manus (submitAndRun di ManusViewModel, milik layar), jadi tidak
+    // ada gate "Pilih model dulu" di sini — tugas Manus tidak butuh model
+    // chat. Yang dilakukan fungsi ini hanya mencatat goal sebagai pesan
+    // user di percakapan yang sedang dibuka (atau percakapan baru), supaya
+    // kartu timeline dan hasil akhir punya konteks percakapan.
+    // Membatalkan/mematikan Mode Manus di tengah tugas TIDAK membatalkan
+    // tugas: pelaksana Manus terus berjalan sampai selesai/dibatalkan
+    // lewat tombol Batal di kartu; saklar hanya mengatur kiriman BARU.
+    fun recordManusGoal(text: String, onRecorded: (Long) -> Unit) {
+        val goal = text.trim()
+        if (goal.isEmpty()) return
+        viewModelScope.launch {
+            var convId = _state.value.convId
+            if (convId <= 0) {
+                convId = withContext(Dispatchers.IO) {
+                    repo.newConversation(repo.makeTitle(goal), prefs.persona)
+                }
+                prefs.currentConvId = convId
+                openConversation(convId)
+            }
+            withContext(Dispatchers.IO) {
+                repo.addMessage(convId, "user", goal, null)
+            }
+            onRecorded(convId)
+        }
+    }
+
+    /** Tempel hasil akhir tugas Manus sebagai pesan asisten di [convId]. */
+    fun recordManusResult(convId: Long, summary: String) {
+        if (convId <= 0 || summary.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.addMessage(convId, "assistant", summary, null)
+        }
+    }
+
+    /** Rakit system prompt jiwa SEKALI per conversation (cache per convId). */
+    private suspend fun getSoulPrompt(convId: Long, firstPrompt: String): String {
+        // Sinkron dua arah: cache hanya sah bila tanda tangan file
+        // .md sama; edit profil/memory write-back langsung terasa
+        // di pesan chat berikutnya.
+        val sig = withContext(Dispatchers.IO) {
+            id.sukiapps.hermes.data.agent.AgentFiles.signature(appCtx)
+        }
+        val key = convId * 1_000_003L + sig.hashCode()
+        soulCache?.let { if (it.first == key) return it.second }
+        val built = SoulPrompt.build(appCtx, firstPrompt)
+        soulCache = key to built
         return built
     }
 
@@ -623,9 +668,13 @@ class ChatViewModel @Inject constructor(
             _state.update { it.copy(error = "Pilih model dulu di Pengaturan.") }
             return
         }
-        val history = withContext(Dispatchers.IO) {
-            // 20 pesan terakhir SEBELUM prompt saat ini.
-            val all = repo.lastMessages(convId, 21)
+        // Upgrade 30 Des 2026 — framework konteks panjang:
+        // ambil SELURUH riwayat dari DB (asli tidak pernah dihapus),
+        // lalu ContextEngine memilih yang dikirim sesuai anggaran
+        // token (system+terbaru+relevan; sisanya ringkasan transparan).
+        // Menggantikan batas keras lama "20 pesan terakhir".
+        val fullHistory = withContext(Dispatchers.IO) {
+            val all = repo.messagesByConvOnce(convId)
             val withoutCurrent = if (all.isNotEmpty() && all.last().role == "user" &&
                 all.last().content == prompt
             ) {
@@ -633,7 +682,7 @@ class ChatViewModel @Inject constructor(
             } else {
                 all
             }
-            withoutCurrent.takeLast(20).map { ChatMessage(it.role, it.content) }
+            withoutCurrent.map { ChatMessage(it.role, it.content) }
         }
         // Jiwa Hermes: system prompt dirakit SEKALI per conversation dimulai.
         val soulPrompt = getSoulPrompt(convId, prompt)
@@ -642,12 +691,50 @@ class ChatViewModel @Inject constructor(
         val capsBlock = id.sukiapps.hermes.domain.AppCapabilities.promptBlock()
         val basePrompt = if (soulPrompt.isBlank()) personaText
         else "$soulPrompt\n\n$personaText"
+        // Putaran 2: proyek aktif + memory v2 + konteks tertunda
+        // dari Agent Hub (skill/RAG/riset/planning) masuk system prompt.
+        val hubBlock = withContext(Dispatchers.IO) {
+            buildString {
+                val proj = id.sukiapps.hermes.data.agenthub.AgentHubStore
+                    .activeProjectBlock(appCtx)
+                if (proj.isNotBlank()) append(proj).append("\n\n")
+                val mem = id.sukiapps.hermes.data.agenthub.AgentHubStore
+                    .readMemory(appCtx)
+                val memText = id.sukiapps.hermes.domain.memory.MemoryV2
+                    .snapshot(mem)
+                if (mem.memory.isNotEmpty() || mem.user.isNotEmpty()) {
+                    append("[Memory v2]\n").append(memText.take(4000))
+                        .append("\n\n")
+                }
+                val pending = id.sukiapps.hermes.data.agenthub.AgentHubStore
+                    .takePendingContext(appCtx)
+                if (pending.isNotBlank()) {
+                    append("[Konteks dari Agent Hub]\n").append(pending)
+                }
+            }.trim()
+        }
+        val systemPrompt = "$basePrompt\n\n$capsBlock" +
+            if (hubBlock.isBlank()) "" else "\n\n$hubBlock" +
+            if (extraSystem.isBlank()) "" else "\n\n$extraSystem"
+        val assembled = id.sukiapps.hermes.domain.context.ContextEngine.assemble(
+            systemPrompt = systemPrompt,
+            selectedContext = null,
+            history = fullHistory,
+            prompt = prompt,
+            budget = id.sukiapps.hermes.domain.context.ContextBudget.forMaxTokens(
+                prefs.maxTokens.takeIf { it > 0 },
+                window = prefs.contextWindow
+            ),
+            imageCount = imageB64s.size
+        )
+        if (assembled.note.isNotBlank()) {
+            ExecutionLog.log("context", "Konteks dirakit", assembled.note, "ok")
+        }
         val req = ChatRequest(
             model = model,
-            systemPrompt = "$basePrompt\n\n$capsBlock" +
-                if (extraSystem.isBlank()) "" else "\n\n$extraSystem",
-            history = history,
-            prompt = prompt,
+            systemPrompt = systemPrompt,
+            history = assembled.history,
+            prompt = assembled.prompt,
             imageBase64s = imageB64s,
             temperature = prefs.temperature,
             topP = prefs.topP,
@@ -655,33 +742,71 @@ class ChatViewModel @Inject constructor(
         )
 
         _state.update {
-            it.copy(isStreaming = true, streamingText = "", error = null, toolEvent = null)
+            it.copy(
+                isStreaming = true, streamingText = "", error = null, toolEvents = emptyList(),
+                contextNote = assembled.note.ifBlank { null }, sendFailed = false,
+                toolSupport = prefs.toolSupport(model)
+            )
         }
         val acc = StringBuilder()
-        // v16: throttle hitung token saat streaming (tiap ~40 karakter).
-        var lastTokenLen = 0
         ExecutionLog.log("prompt", "Prompt → $model", prompt.take(500), "start")
         postPromptNotif(prompt.take(40))
         // Sprint 1 Gate 2: tanpa lampiran gambar -> jalur tool-loop
         // (web_fetch); dengan gambar -> jalur vision lama tanpa tool.
         val flow = if (imageB64s.isEmpty()) {
-            ai.chatStreamWithTools(req) { name, ok, ms ->
-                // 14.28 (penanda sumber): chip tool chat membawa jalur
-                // eksplisit — nama tool chat bisa sama dengan tool agen.
-                _state.update { s -> s.copy(toolEvent = chatToolEventLabel(name, ok, ms)) }
-                ExecutionLog.log("tool", name, "$ms ms", if (ok) "ok" else "fail")
-                postToolNotif(name)
+            ai.chatStreamWithTools(req) { name, phase, ok, ms, summary ->
+                _state.update { s ->
+                    val event = ToolEventUi(
+                        name = name,
+                        phase = phase,
+                        ok = ok,
+                        durationMs = ms,
+                        summary = summary,
+                        label = chatToolEventLabel(name, ok, ms)
+                    )
+                    val existingRunning = s.toolEvents.indexOfLast {
+                        it.name == name && it.phase == "RUNNING"
+                    }
+                    val duplicateFinished = phase == "FAILED" &&
+                        s.toolEvents.any {
+                            it.name == name && it.phase == phase && it.summary == summary
+                        }
+                    val updated = if (duplicateFinished) {
+                        s.toolEvents
+                    } else if (phase != "RUNNING" && existingRunning >= 0) {
+                        s.toolEvents.toMutableList().apply {
+                            this[existingRunning] = event
+                        }
+                    } else {
+                        s.toolEvents + event
+                    }
+                    s.copy(
+                        toolEvents = updated.takeLast(12),
+                        toolSupport = prefs.toolSupport(model)
+                    )
+                }
+                if (phase != "RUNNING") {
+                    ExecutionLog.log(
+                        "tool", name, "$ms ms", if (ok) "ok" else "fail"
+                    )
+                    postToolNotif(name)
+                }
             }
         } else {
             ai.chatStream(req)
         }
+        lastPrompt = prompt
+        val myGeneration = generation.next()
+        activeGeneration = myGeneration
         streamJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 flow
                     .catch { e ->
                         withContext(Dispatchers.Main) {
-                            val msg = (e.message ?: "Gagal terhubung.").take(200)
-                            _state.update { it.copy(error = msg) }
+                            // Error terklasifikasi + tersensor secret.
+                            val msg = id.sukiapps.hermes.domain.ChatErrors
+                                .fromThrowable(e).userMessage
+                            _state.update { it.copy(error = msg, sendFailed = true) }
                             ExecutionLog.log("error", "LLM gagal", msg, "fail")
                             postErrorNotif(msg)
                         }
@@ -698,24 +823,18 @@ class ChatViewModel @Inject constructor(
                                 if (_state.value.error == null) {
                                     val msg = "Server tidak mengirim jawaban. " +
                                         "Coba lagi atau ganti model."
-                                    _state.update { it.copy(error = msg) }
+                                    _state.update { it.copy(error = msg, sendFailed = true) }
                                     ExecutionLog.log("error", "LLM gagal", msg, "fail")
                                 }
                             }
                         }
                     }
                     .collect { token ->
+                        if (!generation.isCurrent(myGeneration)) return@collect
                         acc.append(token)
                         val cur = acc.toString()
                         withContext(Dispatchers.Main) {
                             _state.update { it.copy(streamingText = cur) }
-                            // v16: token real-time saat streaming — throttle
-                            // tiap ~40 karakter (~10 token) supaya tidak
-                            // recompute tiap token.
-                            if (cur.length - lastTokenLen >= 40) {
-                                lastTokenLen = cur.length
-                                updateTokenEstimate()
-                            }
                         }
                     }
             } finally {
@@ -728,41 +847,156 @@ class ChatViewModel @Inject constructor(
                     ExecutionLog.log("prompt", "Respons selesai", "${finalText.length} karakter", "ok")
                     postDoneNotif("${finalText.length} karakter")
                     withContext(Dispatchers.Main) {
+                        val queued = _state.value.queuedText
                         _state.update {
-                            it.copy(isStreaming = false, streamingText = "")
+                            it.copy(
+                                isStreaming = false, streamingText = "",
+                                queuedText = null
+                            )
                         }
                         updateTokenEstimate()
+                        if (!queued.isNullOrBlank() &&
+                            generation.isCurrent(myGeneration)
+                        ) {
+                            send(queued)
+                        }
                     }
                 }
             }
         }
     }
 
-    /** v16: hitung token real-time saat mengetik — termasuk teks input. */
-    fun onInputChanged(input: String) {
-        updateTokenEstimate(input)
+
+    // ---------- dipulihkan 30 Des 2026 (dirujuk ChatScreen/MainActivity) ----------
+
+    private val _prefill = MutableStateFlow<String?>(null)
+    val prefill: StateFlow<String?> = _prefill.asStateFlow()
+
+    fun prefillInput(text: String) { _prefill.value = text }
+    fun consumePrefill() { _prefill.value = null }
+    fun sendDirect(text: String) = send(text)
+
+    fun setReplyDraft(m: UiMessage) {
+        _state.update {
+            it.copy(replyDraft = ReplyDraft(
+                messageId = m.id,
+                senderName = if (m.role == "user") "Anda" else "Hermes",
+                excerpt = m.content.take(200)
+            ))
+        }
     }
 
-    private fun updateTokenEstimate(inputText: String = "") {
+    fun clearReplyDraft() {
+        _state.update { it.copy(replyDraft = null) }
+    }
+
+    fun deleteMessage(id: Long) {
+        viewModelScope.launch(Dispatchers.IO) { repo.deleteMessage(id) }
+    }
+
+    /** v8: reaksi emoji persisten; ketuk sama = lepas. */
+    fun react(m: UiMessage, emoji: String) {
+        val next = id.sukiapps.hermes.domain.chat.MessageActionsCore
+            .toggleReaction(m.reaction, emoji)
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.setReaction(m.id, next)
+        }
+    }
+
+    private val _conversations =
+        MutableStateFlow<List<id.sukiapps.hermes.data.local.ConversationEntity>>(
+            emptyList()
+        )
+    val conversationsFlow: StateFlow<
+        List<id.sukiapps.hermes.data.local.ConversationEntity>> =
+        _conversations.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repo.conversations().collect { _conversations.value = it }
+        }
+    }
+
+    /** v8: teruskan ke percakapan lain (target -1 = percakapan baru). */
+    fun forwardMessage(m: UiMessage, targetConvId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val target = if (targetConvId > 0) targetConvId else
+                repo.newConversation(
+                    repo.makeTitle(m.content), prefs.persona
+                )
+            repo.forwardMessage(
+                target, m.content,
+                id.sukiapps.hermes.domain.chat.MessageActionsCore
+                    .forwardLabel(m.role)
+            )
+        }
+    }
+
+    /** Kirim ulang pesan user terakhir setelah gagal (tanpa duplikat). */
+    fun retrySend() {
+        _state.update { it.copy(sendFailed = false, error = null) }
+        regenerate()
+    }
+
+    sealed interface RemindResult {
+        data class Created(val label: String) : RemindResult
+        data class Candidates(
+            val title: String,
+            val options: List<id.sukiapps.hermes.util.ParsedTime>
+        ) : RemindResult
+        data object None : RemindResult
+    }
+
+    fun remindFromMessage(content: String, onResult: (RemindResult) -> Unit) {
+        val parsed = id.sukiapps.hermes.util.IndonesianTimeParser.parse(content)
+        when {
+            parsed.isEmpty() -> onResult(RemindResult.None)
+            parsed.size > 1 -> onResult(
+                RemindResult.Candidates(content.take(80), parsed)
+            )
+            else -> createReminderFromCandidate(content.take(80), parsed[0]) { ok, label ->
+                onResult(if (ok) RemindResult.Created(label) else RemindResult.None)
+            }
+        }
+    }
+
+    fun createReminderFromCandidate(
+        title: String,
+        parsed: id.sukiapps.hermes.util.ParsedTime,
+        onDone: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val id = reminders.add(
+                title = title.ifBlank { "Pengingat" },
+                kind = "sekali",
+                date = parsed.toDateString(),
+                time = parsed.toTimeString(),
+                source = "chat"
+            )
+            withContext(Dispatchers.Main) { onDone(id > 0, parsed.label) }
+        }
+    }
+
+    fun dismissBrowseOffer() {
+        _state.update { it.copy(browseOfferUrl = null) }
+    }
+
+    fun confirmBrowseOffer() {
+        val url = _state.value.browseOfferUrl ?: return
+        dismissBrowseOffer()
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = webFetch.fetch(url).fold(
+                onSuccess = { it.take(4000) },
+                onFailure = { "Gagal mengambil halaman: ${it.message}" }
+            )
+            val cid = _state.value.convId
+            if (cid > 0) repo.addMessage(cid, "assistant", "🌐 $url\n\n$text", null)
+        }
+    }
+
+    private fun updateTokenEstimate() {
         val s = _state.value
-        val all = s.messages.joinToString("\n") { it.content } + s.streamingText + inputText
+        val all = s.messages.joinToString("\n") { it.content } + s.streamingText
         _state.update { it.copy(tokenEstimate = Markdown.estimateTokens(all)) }
-    }
-
-    /** v16: bangun teks ekspor riwayat percakapan aktif. */
-    fun buildExport(format: ChatExportFormat): String {
-        val s = _state.value
-        return buildChatExport(s.title, s.messages, format)
-    }
-
-    /**
-     * v16: ganti model dari chip di layar chat — simpan sebagai preferensi
-     * (prefs.model) seperti setModel di Settings, tanpa validasi live
-     * (cepat, tanpa panggilan API; bila model tidak valid, error muncul
-     * saat kirim seperti biasa).
-     */
-    fun selectModel(model: String) {
-        prefs.model = model
-        _state.update { it.copy(model = model) }
     }
 }
