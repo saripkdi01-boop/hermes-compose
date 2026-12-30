@@ -113,10 +113,20 @@ dependencies {
 }
 
 // v7.4: Python tertanam (Chaquopy, MIT; CPython PSF).
-// Build machine Python harus 3.12.x (VM: 3.12.3).
+// Build machine Python harus 3.12.x (VM: 3.12.3). Path tidak
+// dikunci ke satu lokasi: CI runner bisa menaruh python3.12 di
+// PATH tanpa /usr/bin/python3.12, dan path mati membuat task
+// findPythonCommand gagal sebelum kompilasi.
 chaquopy {
     defaultConfig {
         version = "3.12"
-        buildPython = listOf("/usr/bin/python3.12")
+        val pythonCandidates = listOf(
+            "/usr/bin/python3.12",
+            "/usr/local/bin/python3.12",
+            "/opt/hostedtoolcache/Python/3.12.0/x64/bin/python3.12"
+        )
+        buildPython = listOf(
+            pythonCandidates.firstOrNull { file(it).exists() } ?: "python3.12"
+        )
     }
 }
