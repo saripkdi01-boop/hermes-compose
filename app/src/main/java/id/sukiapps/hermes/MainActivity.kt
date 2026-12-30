@@ -1,572 +1,1089 @@
 package id.sukiapps.hermes
 
-import id.sukiapps.hermes.diagnostics.HealthScreen
-import android.Manifest
 import android.content.Context
-import android.content.Intent
-import android.content.SharedPreferences
-import android.content.pm.PackageManager
-import android.os.Build
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import id.sukiapps.hermes.ui.chatv3.V3PreviewScreen
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import id.sukiapps.hermes.data.audit.PermissionGate
+import id.sukiapps.hermes.data.local.AppPrefs
+import id.sukiapps.hermes.data.local.ArtifactRepository
 import id.sukiapps.hermes.domain.Prefs
-import id.sukiapps.hermes.domain.ShareInbox
 import id.sukiapps.hermes.navigation.Nav
-import id.sukiapps.hermes.ui.v12.ActivityScreen
-import id.sukiapps.hermes.ui.v12.ApprovalScreen
-import id.sukiapps.hermes.ui.v12.BriefScreen
-import id.sukiapps.hermes.ui.v12.ToolCatalogScreen
-import id.sukiapps.hermes.ui.v12.ReflectionScreen
-import id.sukiapps.hermes.ui.v12.V12HubScreen
-import id.sukiapps.hermes.ui.v12.WarehouseScreen
+import id.sukiapps.hermes.ui.adaptive.Adaptive
+import id.sukiapps.hermes.ui.agent.AgentScreen
+import id.sukiapps.hermes.ui.agent.AktivitasScreen
+import id.sukiapps.hermes.ui.agent.SoulScreen
+import id.sukiapps.hermes.ui.agenthub.AgentHubScreen
+import id.sukiapps.hermes.ui.apps.AppsScreen
 import id.sukiapps.hermes.ui.audit.AuditScreen
 import id.sukiapps.hermes.ui.audit.PermissionGateDialog
+import id.sukiapps.hermes.ui.chat.ChatScreen
+import id.sukiapps.hermes.ui.chat.ChatUiState
+import id.sukiapps.hermes.ui.chat.ChatViewModel
 import id.sukiapps.hermes.ui.featreq.FeatureRequestScreen
-import id.sukiapps.hermes.ui.chat.HermesChatScreen
+import id.sukiapps.hermes.ui.history.DrawerContent
+import id.sukiapps.hermes.ui.history.HistoryViewModel
+import id.sukiapps.hermes.ui.ide.IdeScreen
+import id.sukiapps.hermes.ui.kabar.KabarScreen
 import id.sukiapps.hermes.ui.keysetup.KeySetupScreen
 import id.sukiapps.hermes.ui.onboarding.OnboardingScreen
-import id.sukiapps.hermes.ui.agent.SoulScreen
-import id.sukiapps.hermes.ui.agent.AktivitasScreen
+import id.sukiapps.hermes.ui.sasaran.SasaranScreen
+import id.sukiapps.hermes.ui.settings.AccountScreen
+import id.sukiapps.hermes.ui.settings.AppLockScreen
+import id.sukiapps.hermes.ui.settings.AppearanceScreen
+import id.sukiapps.hermes.ui.settings.ArchivedChatsScreen
+import id.sukiapps.hermes.ui.settings.ConnectorScreen
+import id.sukiapps.hermes.ui.settings.DataControlScreen
+import id.sukiapps.hermes.ui.settings.DeviceScreen
+import id.sukiapps.hermes.ui.settings.HelpScreen
+import id.sukiapps.hermes.ui.settings.LegalScreen
+import id.sukiapps.hermes.ui.settings.LockScreen
+import id.sukiapps.hermes.ui.settings.ModelApiScreen
+import id.sukiapps.hermes.ui.settings.NotificationScreen
+import id.sukiapps.hermes.ui.settings.ReferralScreen
+import id.sukiapps.hermes.ui.settings.ReportScreen
 import id.sukiapps.hermes.ui.settings.SettingsScreen
-import id.sukiapps.hermes.ui.theme.HermesMotion
+import id.sukiapps.hermes.ui.settings.UpdateScreen
+import id.sukiapps.hermes.ui.support.SupportCard
+import id.sukiapps.hermes.ui.support.SupportScreen
+import id.sukiapps.hermes.ui.settings.WalletScreen
+import id.sukiapps.hermes.ui.theme.AppAccent
+import id.sukiapps.hermes.ui.chat.ToolStatusStrip
+import id.sukiapps.hermes.ui.theme.HermesIcons
 import id.sukiapps.hermes.ui.theme.HermesTheme
-import androidx.hilt.navigation.compose.hiltViewModel
-import id.sukiapps.hermes.ui.chat.ChatViewModel
-import id.sukiapps.hermes.ui.chatv3.V3LiveScreen
-import id.sukiapps.hermes.ui.manus.ManusScreen
 
 /**
- * Single Activity — seluruh navigasi via Navigation Compose.
- * Start destination: onboarded? → punya key? → chat.
- * (hasKey hanya baca SharedPreferences — aman di main thread.)
+ * v10 (revisi "Clone Muse AI") — Single Activity.
+ * Root NavHost: onboarding → keysetup → "main".
+ * "main" = MainScreen: drawer percakapan + top bar universal +
+ * bottom nav 5 tab + inner NavHost (state per tab via
+ * saveState/restoreState/launchSingleTop).
+ *
+ * Tema tri-state (AppPrefs.themeMode: dark|light|system); innerNav
+ * di-hoist ke setContent agar kembali dari AppearanceScreen
+ * otomatis menerapkan tema baru.
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    // Gate izin: dialog-nya dirender sekali di setContent (PermissionGateDialog)
-    // agar selalu ada selama app hidup — chokepoint UI semua aksi sensitif.
+
     @Inject
     lateinit var gate: PermissionGate
-    @OptIn(ExperimentalLayoutApi::class)
+
+    @Inject
+    lateinit var appPrefs: AppPrefs
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // v19: tangkap teks dari share sheet aplikasi lain (ACTION_SEND)
-        // sebelum komposisi dibuat — HermesChatScreen mengonsumsinya.
-        handleShareIntent(intent)
-        // v19.2: edge-to-edge resmi (status & navigation bar transparan,
-        // ikon bar mengikuti tema app — lihat DisposableEffect(darkTheme)).
-        enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+
         val prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         val startDestination = when {
             !prefs.getBoolean(Prefs.KEY_ONBOARDED, false) -> Nav.ONBOARDING
             !KeyVault.hasKey(this) -> Nav.KEYSETUP
-            else -> Nav.CHAT
+            else -> MAIN_ROUTE
         }
+
         setContent {
-            val nav = rememberNavController()
-            // v19: ada teks dari share sheet → pastikan user berada di
-            // tab Chat; pengisian inputnya dilakukan HermesChatScreen.
-            val sharedText by ShareInbox.text.collectAsState()
-            LaunchedEffect(sharedText) {
-                if (sharedText != null) {
-                    nav.navigate(Nav.CHAT) { launchSingleTop = true }
-                }
-            }
-            // v14.10: minta izin notifikasi sekali saat start (API 33+).
-            // Tanpa dialog custom tambahan — PermissionGateDialog yang ada
-            // sudah cukup untuk keputusan izin aksi sensitif.
-            val notifLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.RequestPermission()
-            ) { }
-            LaunchedEffect(Unit) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    ContextCompat.checkSelfPermission(
-                        this@MainActivity, Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-            // v12: deep-link dari notifikasi approval (cold start).
-            val pendingRoute = remember { intent.getStringExtra("nav_route") }
-            LaunchedEffect(pendingRoute) {
-                if (pendingRoute != null) runCatching { nav.navigate(pendingRoute) }
-            }
-            // Tema REAKTIF: sebelumnya tema hanya dibaca ulang saat
-            // backstack berubah, sehingga memilih Sistem/Terang/Gelap di
-            // Settings tidak mengubah layar Settings itu sendiri sampai
-            // pindah tab/restart. Sekarang nilai pref dipegang State dan
-            // diperbarui listener SharedPreferences — perubahan pref
-            // langsung me-recompose HermesTheme di tempat, tanpa restart.
-            // Arti kode tidak berubah ("system"/"light"/"dark", aksen sama).
-            val backStack by nav.currentBackStackEntryAsState()
-            val themePrefs =
-                remember { getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE) }
-            var themeMode by remember {
-                mutableStateOf(themePrefs.getString(Prefs.KEY_THEME, "dark") ?: "dark")
-            }
-            // v20: gaya tampilan (muse/hangat), reaktif seperti tema & aksen.
-            var uiStylePref by remember {
-                mutableStateOf(
-                    themePrefs.getString(Prefs.KEY_UI_STYLE, "muse") ?: "muse"
-                )
-            }
-            var accentPref by remember {
-                mutableStateOf(
-                    themePrefs.getString(Prefs.KEY_ACCENT_COLOR, "coral") ?: "coral"
-                )
-            }
-            DisposableEffect(themePrefs) {
-                val listener =
-                    SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                        if (key == Prefs.KEY_THEME) {
-                            themeMode =
-                                themePrefs.getString(Prefs.KEY_THEME, "dark") ?: "dark"
-                        }
-                        if (key == Prefs.KEY_UI_STYLE) {
-                            uiStylePref = themePrefs.getString(
-                                Prefs.KEY_UI_STYLE, "muse"
-                            ) ?: "muse"
-                        }
-                        if (key == Prefs.KEY_ACCENT_COLOR) {
-                            accentPref = themePrefs.getString(
-                                Prefs.KEY_ACCENT_COLOR, "coral"
-                            ) ?: "coral"
-                        }
-                    }
-                themePrefs.registerOnSharedPreferenceChangeListener(listener)
-                onDispose {
-                    themePrefs.unregisterOnSharedPreferenceChangeListener(listener)
-                }
-            }
-            // v14.18: mode tiga nilai ("system" mengikuti sistem; nilai
-            // lama "dark"/"light" tetap berlaku) dan aksen dari pref sama.
+            val rootNav = rememberNavController()
+            val innerNav = rememberNavController()
+            // Langganan inner nav: tiap pindah layar dalam "main",
+            // baca ulang tema (mis. kembali dari AppearanceScreen).
+            @Suppress("UNUSED_VARIABLE")
+            val ignoredInnerRoute =
+                innerNav.currentBackStackEntryAsState().value?.destination?.route
+            val themeMode = prefs.getString(Prefs.KEY_THEME_MODE, "dark") ?: "dark"
             val darkTheme = when (themeMode) {
                 "light" -> false
                 "system" -> isSystemInDarkTheme()
                 else -> true
             }
-            // v19.2: warna ikon status/navigation bar mengikuti tema APP
-            // (bukan tema sistem) — tema app bisa gelap di HP bertema terang.
-            DisposableEffect(darkTheme) {
-                val style = if (darkTheme) {
-                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(
-                        android.graphics.Color.TRANSPARENT,
-                        android.graphics.Color.TRANSPARENT
-                    )
-                }
-                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
-                onDispose { }
-            }
-            HermesTheme(
-                darkTheme = darkTheme,
-                accent = accentPref,
-                uiStyle = uiStylePref
-            ) {
-                // Dialog izin global — di atas NavHost agar selalu bisa muncul
-                // dari layar mana pun.
+            HermesTheme(darkTheme = darkTheme) {
                 PermissionGateDialog(gate)
-                // v16-polish: bottom navigation 5 item — Aktivitas,
-                // Tools, Chat (tengah, aksi utama), Agent (Hub v12),
-                // Settings. Agen tetap ada di bar (ikon SmartToy);
-                // layar Agen/Manus tetap bisa dibuka dari Chat dan Hub.
-                // Bar hanya tampil di destinasi tab; layar turunan tetap
-                // full-screen seperti sebelumnya.
-                val currentRoute = backStack?.destination?.route
-                val tabRoutes = listOf(
-                    Nav.CHAT, Nav.V12_HUB, Nav.TOOLS, Nav.SETTINGS,
-                    Nav.AKTIVITAS
-                )
-                Scaffold(
-                    bottomBar = {
-                        if (currentRoute in tabRoutes) {
-                            // Navigasi antar-tab: SAMA seperti sebelumnya
-                            // (popUpTo CHAT + saveState + launchSingleTop +
-                            // restoreState) — hanya tampilannya yang baru.
-                            val navigateToTab: (String) -> Unit = { route ->
-                                if (currentRoute != route) {
-                                    nav.navigate(route) {
-                                        popUpTo(Nav.CHAT) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
+                val lockNeeded = appPrefs.appLockEnabled && appPrefs.hasAppLockPin()
+                var unlocked by remember { mutableStateOf(false) }
+                if (lockNeeded && !unlocked) {
+                    LockScreen(onUnlock = { unlocked = true })
+                } else {
+                    NavHost(
+                        navController = rootNav,
+                        startDestination = startDestination
+                    ) {
+                        composable(Nav.ONBOARDING) {
+                            OnboardingScreen(
+                                onDone = {
+                                    prefs.edit()
+                                        .putBoolean(Prefs.KEY_ONBOARDED, true)
+                                        .apply()
+                                    val next =
+                                        if (KeyVault.hasKey(this@MainActivity)) MAIN_ROUTE
+                                        else Nav.KEYSETUP
+                                    rootNav.navigate(next) {
+                                        popUpTo(Nav.ONBOARDING) { inclusive = true }
                                     }
                                 }
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                tonalElevation = 3.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        // v19.2 (audit P1-8): bar kustom
-                                        // tidak boleh duduk di bawah tombol/
-                                        // gesture navigation sistem.
-                                        .navigationBarsPadding()
-                                        .padding(
-                                            horizontal = 8.dp,
-                                            vertical = 8.dp
-                                        ),
-                                    horizontalArrangement =
-                                        Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    BottomBarTab(
-                                        modifier = Modifier.weight(1f),
-                                        label = "Aktivitas",
-                                        icon = Icons.Filled.History,
-                                        selected =
-                                            currentRoute == Nav.AKTIVITAS,
-                                        onClick = {
-                                            navigateToTab(Nav.AKTIVITAS)
-                                        }
-                                    )
-                                    BottomBarTab(
-                                        modifier = Modifier.weight(1f),
-                                        label = "Alat",
-                                        icon = Icons.Filled.Build,
-                                        selected = currentRoute == Nav.TOOLS,
-                                        onClick = { navigateToTab(Nav.TOOLS) }
-                                    )
-                                    BottomBarChatButton(
-                                        onClick = { navigateToTab(Nav.CHAT) }
-                                    )
-                                    BottomBarTab(
-                                        modifier = Modifier.weight(1f),
-                                        label = "Agen",
-                                        icon = Icons.Filled.SmartToy,
-                                        selected =
-                                            currentRoute == Nav.V12_HUB,
-                                        onClick = { navigateToTab(Nav.V12_HUB) }
-                                    )
-                                    BottomBarTab(
-                                        modifier = Modifier.weight(1f),
-                                        label = "Pengaturan",
-                                        icon = Icons.Filled.Settings,
-                                        selected =
-                                            currentRoute == Nav.SETTINGS,
-                                        onClick = {
-                                            navigateToTab(Nav.SETTINGS)
-                                        }
-                                    )
+                            )
+                        }
+                        composable(Nav.KEYSETUP) {
+                            KeySetupScreen(
+                                onDone = {
+                                    rootNav.navigate(MAIN_ROUTE) {
+                                        popUpTo(Nav.KEYSETUP) { inclusive = true }
+                                    }
                                 }
-                            }
+                            )
+                        }
+                        composable(MAIN_ROUTE) {
+                            MainScreen(
+                                rootNav = rootNav,
+                                innerNav = innerNav,
+                                appPrefs = appPrefs
+                            )
                         }
                     }
-                ) { innerPad ->
-                NavHost(
-                    navController = nav,
-                    startDestination = startDestination,
-                    // v19.2 (audit P1-8): padding Scaffold luar DIKONSUMSI
-                    // supaya TopAppBar layar dalam tidak menambah padding
-                    // status bar lagi dan imePadding() composer tidak
-                    // menumpuk dengan tinggi bottom bar (celah di atas
-                    // keyboard).
-                    modifier = Modifier
-                        .padding(innerPad)
-                        .consumeWindowInsets(innerPad),
-                    // v18: transisi antar-layar — fade + geser halus memakai
-                    // token gerak Hermes (180ms fade, 220ms geser, ease-out,
-                    // tanpa pantulan) menggantikan potongan layar bawaan.
-                    enterTransition = {
-                        fadeIn(HermesMotion.QuickOut) +
-                            slideInHorizontally(HermesMotion.TabIndicatorOffset) { it / 6 }
-                    },
-                    exitTransition = { fadeOut(HermesMotion.QuickOut) },
-                    popEnterTransition = { fadeIn(HermesMotion.QuickOut) },
-                    popExitTransition = {
-                        fadeOut(HermesMotion.QuickOut) +
-                            slideOutHorizontally(HermesMotion.TabIndicatorOffset) { it / 6 }
-                    }
-                ) {
-                    composable(Nav.ONBOARDING) {
-                        OnboardingScreen(
-                            onDone = {
-                                prefs.edit()
-                                    .putBoolean(Prefs.KEY_ONBOARDED, true)
-                                    .apply()
-                                val next =
-                                    if (KeyVault.hasKey(this@MainActivity)) Nav.CHAT
-                                    else Nav.KEYSETUP
-                                nav.navigate(next) {
-                                    popUpTo(Nav.ONBOARDING) { inclusive = true }
-                                }
-                            }
-                        )
-                    }
-                    composable(Nav.KEYSETUP) {
-                        KeySetupScreen(
-                            onDone = {
-                                nav.navigate(Nav.CHAT) {
-                                    popUpTo(Nav.KEYSETUP) { inclusive = true }
-                                }
-                            }
-                        )
-                    }
-                    composable(Nav.CHAT) {
-                        HermesChatScreen(
-                            onOpenSettings = { nav.navigate(Nav.SETTINGS) },
-                            onOpenAktivitas = { nav.navigate(Nav.AKTIVITAS) },
-                            onOpenMintaFitur = { nav.navigate(Nav.MINTA_FITUR) },
-                            onOpenAudit = { nav.navigate(Nav.AUDIT) },
-                    onOpenV12Hub = { nav.navigate(Nav.V12_HUB) },
-                        )
-                    }
-                    composable(Nav.SETTINGS) {
-                        SettingsScreen(
-                            onBack = { nav.popBackStack() },
-                            onOpenKeySetup = {
-                                nav.navigate(Nav.KEYSETUP) {
-                                    popUpTo(Nav.CHAT) { inclusive = false }
-                                }
-                            },
-                            onOpenSoul = { nav.navigate(Nav.SOUL) },
-                            onOpenAudit = { nav.navigate(Nav.AUDIT) }
-                        )
-                    }
-                    composable(Nav.MINTA_FITUR) {
-                        FeatureRequestScreen(onBack = { nav.popBackStack() })
-                    }
-                    composable(Nav.AUDIT) {
-                        AuditScreen(onBack = { nav.popBackStack() })
-                    }
-                    composable(Nav.SOUL) {
-                        SoulScreen(onBack = { nav.popBackStack() })
-                    }
-                composable(Nav.V12_HUB) {
-                    V12HubScreen(
-                        onBack = { nav.popBackStack() },
-                        onApproval = { nav.navigate(Nav.APPROVAL) },
-                        onTools = { nav.navigate(Nav.TOOLS) },
-                        onBrief = { nav.navigate(Nav.BRIEF) },
-                        onReflection = { nav.navigate(Nav.REFLECTION) },
-                        onActivity = { nav.navigate(Nav.ACTIVITY) },
-                        onWarehouse = { nav.navigate(Nav.WAREHOUSE) },
-                        onManus = { nav.navigate(Nav.MANUS) }
-                    )
-                }
-                composable(Nav.MANUS) {
-                    ManusScreen(onBack = { nav.popBackStack() })
-                }
-                composable(Nav.APPROVAL) {
-                    ApprovalScreen(onBack = { nav.popBackStack() })
-                }
-                composable(Nav.TOOLS) {
-                    ToolCatalogScreen(onBack = { nav.popBackStack() })
-                }
-                composable(Nav.BRIEF) {
-                    BriefScreen(
-                        filesDir = this@MainActivity.filesDir,
-                        onBack = { nav.popBackStack() }
-                    )
-                }
-                composable(Nav.REFLECTION) {
-                    ReflectionScreen(
-                        filesDir = this@MainActivity.filesDir,
-                        onBack = { nav.popBackStack() }
-                    )
-                }
-                composable(Nav.ACTIVITY) {
-                    ActivityScreen(onBack = { nav.popBackStack() })
-                }
-                composable(Nav.WAREHOUSE) {
-                    WarehouseScreen(onBack = { nav.popBackStack() })
-                }
-                    composable(Nav.AKTIVITAS) {
-                        AktivitasScreen(
-                            onBack = { nav.popBackStack() },
-                            onOpenSoul = { nav.navigate(Nav.SOUL) }
-                        )
-                    }
-        composable("chatv3preview") { V3PreviewScreen(onBack = { nav.popBackStack() }) }
-            composable("health") { HealthScreen(onBack = { nav.popBackStack() }) }
                 }
             }
         }
     }
-}
-    // v19: share sheet saat aplikasi sedang berjalan — launchMode
-    // singleTop mengarahkan intent baru ke sini, bukan Activity baru.
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleShareIntent(intent)
-    }
 
-    /**
-     * v19: intent ACTION_SEND text/plain dari aplikasi lain → taruh
-     * teksnya di ShareInbox. Action dikosongkan setelah diproses agar
-     * intent yang sama tidak diproses ulang saat Activity dibuat ulang.
-     */
-    private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        if (intent.type != "text/plain") return
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
-        if (text.isNotBlank()) ShareInbox.post(text)
-        intent.action = null
+    companion object {
+        const val MAIN_ROUTE = "main"
     }
-// v14.10: penutup class MainActivity — perbaikan Missing '}' (CI #110, kspReleaseKotlin).
 }
-
 
 /**
- * Bottom bar 5 item (polish v16) — komponen bar bawah.
- * Chat di tengah sebagai aksi utama (tombol bundar warna primer).
- * Navigasi tidak berubah: tiap item memanggil nav.navigate yang sama
- * seperti NavigationBarItem sebelumnya.
+ * EntryPoint untuk menyimpan file dari menu ⋮ tab Apps tanpa
+ * menggandakan ViewModel tab.
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface ArtifactEntryPoint {
+    fun artifactRepository(): ArtifactRepository
+}
+
+private suspend fun savePickedArtifact(ctx: Context, uri: Uri) =
+    withContext(Dispatchers.IO) {
+        try {
+            val entry = EntryPointAccessors.fromApplication(
+                ctx.applicationContext,
+                ArtifactEntryPoint::class.java
+            )
+            val repo = entry.artifactRepository()
+            val cr = ctx.contentResolver
+            val name = cr.query(uri, null, null, null, null)?.use { c ->
+                val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (c.moveToFirst() && i >= 0) c.getString(i) else null
+            } ?: "file_${System.currentTimeMillis()}"
+            val mime = cr.getType(uri).orEmpty()
+            val type = if (mime.startsWith("image/") ||
+                mime.startsWith("video/") || mime.startsWith("audio/")
+            ) "media" else "artefak"
+            val dir = File(ctx.filesDir, "artifacts").apply { mkdirs() }
+            val dest = File(dir, "${System.currentTimeMillis()}_$name")
+            cr.openInputStream(uri)?.use { inp ->
+                dest.outputStream().use { out -> inp.copyTo(out) }
+            }
+            val id = repo.addArtifact(name, type, dest.absolutePath, dest.length())
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    ctx,
+                    if (id > 0) "File ditambahkan." else "Gagal menambahkan file.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        } catch (e: Exception) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    ctx,
+                    "Gagal: ${(e.message ?: "kesalahan").take(120)}",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+/**
+ * v10 — Layar utama: drawer + top bar universal + bottom nav 5 tab.
  */
 @Composable
-private fun BottomBarTab(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun MainScreen(
+    rootNav: androidx.navigation.NavHostController,
+    innerNav: androidx.navigation.NavHostController,
+    appPrefs: AppPrefs
 ) {
-    val scheme = MaterialTheme.colorScheme
-    // v18: pil indikator tab aktif gaya Material 3 — latar
-    // primaryContainer di belakang ikon yang beranimasi warna memakai
-    // token gerak Hermes; warna ikon + label ikut beranimasi supaya
-    // perpindahan tab terasa halus, bukan berganti seketika.
-    // Catatan tipe: animateColorAsState butuh AnimationSpec<Color> —
-    // HermesMotion.QuickOut adalah spesifikasi Float, jadi untuk warna
-    // dipakai tween 180ms dengan easing yang sama persis (0,0,0.2,1).
-    val pillColor by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer else Color.Transparent,
-        animationSpec = tween(180, easing = CubicBezierEasing(0.0f, 0.0f, 0.2f, 1.0f)),
-        label = "tabPill"
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) scheme.primary else scheme.onSurfaceVariant,
-        animationSpec = tween(180, easing = CubicBezierEasing(0.0f, 0.0f, 0.2f, 1.0f)),
-        label = "tabContent"
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        // v19.2 (a11y): selectable + Role.Tab → pembaca layar mengumumkan
-        // "tab, terpilih"; area sentuh penuh lebar kolom (≥ 48 dp tinggi).
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .selectable(selected = selected, onClick = onClick, role = Role.Tab)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 4.dp, vertical = 6.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(percent = 50))
-                .background(pillColor)
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                // Label teks di bawah sudah dibacakan — hindari ganda.
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                tint = contentColor
+    val activity = LocalContext.current as ComponentActivity
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // v10: ViewModel activity-scoped — dipakai drawer & ChatScreen bersama.
+    val chatVm: ChatViewModel = hiltViewModel(activity)
+    val historyVm: HistoryViewModel = hiltViewModel(activity)
+    val chatState by chatVm.state.collectAsStateWithLifecycle()
+    val backStack by innerNav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+    val inTabs = route in Nav.TABS
+
+    // Tandai percakapan aktif di drawer.
+    LaunchedEffect(chatState.convId) {
+        historyVm.setActive(chatState.convId)
+    }
+
+    fun selectTab(tab: String) {
+        innerNav.navigate(tab) {
+            popUpTo(innerNav.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // Picker file untuk menu ⋮ tab Apps.
+    val pickFile = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { scope.launch { savePickedArtifact(ctx, it) } }
+    }
+    var showAppsMenu by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            DrawerContent(
+                onSelect = { id ->
+                    chatVm.openConversation(id)
+                    scope.launch { drawerState.close() }
+                },
+                onNewChat = {
+                    chatVm.newConversation()
+                    scope.launch { drawerState.close() }
+                },
+                onOpenAktivitas = {
+                    scope.launch { drawerState.close() }
+                    innerNav.navigate(Nav.AKTIVITAS)
+                },
+                onOpenMintaFitur = {
+                    scope.launch { drawerState.close() }
+                    innerNav.navigate(Nav.MINTA_FITUR)
+                },
+                onOpenAudit = {
+                    scope.launch { drawerState.close() }
+                    innerNav.navigate(Nav.AUDIT)
+                },
+                onOpenSettings = {
+                    scope.launch { drawerState.close() }
+                    innerNav.navigate(Nav.SETTINGS)
+                },
+                vm = historyVm
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+    ) {
+        Scaffold(
+            topBar = {
+                if (inTabs) {
+                    UniversalTopBar(
+                        route = route,
+                        chatState = chatState,
+                        identityName = appPrefs.identityName,
+                        avatarPath = appPrefs.avatarPath,
+                        appPrefs = appPrefs,
+                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                        onOpenAgent = { innerNav.navigate(Nav.AGENT) },
+                        onOpenSettings = { innerNav.navigate(Nav.SETTINGS) },
+                        onOpenSupport = { innerNav.navigate(Nav.SUPPORT) },
+                        onOpenReferral = { innerNav.navigate(Nav.REFERRAL) },
+                        onStopStream = { chatVm.stopStream() },
+                        onRetryTools = { chatVm.retry() },
+                        onContinueTools = { chatVm.continueExploration() },
+                        onAppsOverflow = { showAppsMenu = true }
+                    )
+                }
+            },
+            bottomBar = {
+                // Keyboard terbuka: nav sembunyi, composer nempel keyboard
+                // (tanpa celah hitam sebesar bottom nav).
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                if (inTabs && !imeVisible) {
+                    BottomNav(
+                        route = route,
+                        onSelect = ::selectTab
+                    )
+                }
+            },
+            containerColor = MaterialTheme.colorScheme.background
+        ) { pad ->
+          androidx.compose.foundation.layout.BoxWithConstraints(
+            modifier = Modifier.padding(pad)
+          ) {
+            val widthDp = maxWidth.value.toInt()
+            Row(Modifier.fillMaxWidth()) {
+              if (Adaptive.twoPane(widthDp) && inTabs) {
+                Box(
+                    Modifier.width(Adaptive.sidePanelWidthDp(widthDp).dp)
+                ) {
+                    DrawerContent(
+                        onSelect = { id ->
+                            chatVm.openConversation(id); selectTab(Nav.CHAT)
+                        },
+                        onNewChat = { chatVm.newConversation() },
+                        onOpenAktivitas = { innerNav.navigate(Nav.AKTIVITAS) },
+                        onOpenMintaFitur = { innerNav.navigate(Nav.MINTA_FITUR) },
+                        onOpenAudit = { innerNav.navigate(Nav.AUDIT) },
+                        onOpenSettings = { innerNav.navigate(Nav.SETTINGS) },
+                        vm = historyVm
+                    )
+                }
+              }
+              Box(Modifier.weight(1f)) {
+            NavHost(
+                navController = innerNav,
+                startDestination = Nav.CHAT,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                composable(Nav.CHAT) {
+                    ChatScreen(chatVm = chatVm)
+                }
+                composable(Nav.KABAR) {
+                    KabarScreen(
+                        onDiscuss = { title, body, url ->
+                            chatVm.prefillInput(
+                                "Mari diskusikan kabar ini:\n\n$title\n\n$body\n\nSumber: $url"
+                            )
+                            selectTab(Nav.CHAT)
+                        }
+                    )
+                }
+                composable(Nav.IDE) {
+                    IdeScreen(
+                        onSendToChat = { text, send ->
+                            if (send) {
+                                selectTab(Nav.CHAT)
+                                chatVm.sendDirect(text)
+                            } else {
+                                chatVm.prefillInput(text)
+                                selectTab(Nav.CHAT)
+                            }
+                        }
+                    )
+                }
+                composable(Nav.SASARAN) { SasaranScreen() }
+                composable(Nav.APPS) { AppsScreen() }
+                composable(Nav.AGENT) {
+                    AgentScreen(
+                        onClose = { innerNav.popBackStack() },
+                        onOpenConversation = { id ->
+                            chatVm.openConversation(id)
+                            innerNav.popBackStack()
+                            selectTab(Nav.CHAT)
+                        },
+                        onNavigate = { innerNav.navigate(it) }
+                    )
+                }
+                composable(Nav.SETTINGS) {
+                    SettingsScreen(
+                        onBack = { innerNav.popBackStack() },
+                        onOpenKeySetup = { rootNav.navigate(Nav.KEYSETUP) },
+                        onOpenSoul = { innerNav.navigate(Nav.SOUL) },
+                        onOpenAudit = { innerNav.navigate(Nav.AUDIT) },
+                        onNavigate = { innerNav.navigate(it) },
+                        onLogout = {
+                            rootNav.navigate(Nav.KEYSETUP) {
+                                popUpTo(MainActivity.MAIN_ROUTE) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+                composable(Nav.MODEL_API) {
+                    ModelApiScreen(
+                        onBack = { innerNav.popBackStack() },
+                        onOpenKeySetup = { rootNav.navigate(Nav.KEYSETUP) },
+                        onOpenSoul = { innerNav.navigate(Nav.SOUL) },
+                        onOpenAudit = { innerNav.navigate(Nav.AUDIT) }
+                    )
+                }
+                composable(Nav.CONNECTORS) { ConnectorScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.DATA_CONTROL) {
+                    DataControlScreen(
+                        onBack = { innerNav.popBackStack() },
+                        onNavigate = { innerNav.navigate(it) }
+                    )
+                }
+                composable(Nav.APPEARANCE) { AppearanceScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.APP_LOCK) { AppLockScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.REFERRAL) { ReferralScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.DEVICE) { DeviceScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.HELP) { HelpScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.LEGAL) { LegalScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.ACCOUNT) {
+                    AccountScreen(
+                        onBack = { innerNav.popBackStack() },
+                        onOpenKeySetup = { rootNav.navigate(Nav.KEYSETUP) }
+                    )
+                }
+                composable(Nav.REPORT) { ReportScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.UPDATE) { UpdateScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.NOTIFICATIONS) { NotificationScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.WALLET) { WalletScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.ARCHIVED) { ArchivedChatsScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.SOUL) { SoulScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.AGENT_HUB) {
+                    AgentHubScreen(
+                        onBack = { innerNav.popBackStack() },
+                        onOpenMintaFitur = { innerNav.navigate(Nav.MINTA_FITUR) },
+                        onOpenSupport = { innerNav.navigate(Nav.SUPPORT) }
+                    )
+                }
+                composable(Nav.SUPPORT) {
+                    SupportScreen(onBack = { innerNav.popBackStack() })
+                }
+                // v10: editor satu file jiwa dari kartu Identitas Layar Agen
+                // (route "soul/{file}" dibuat oleh soulFileRoute()).
+                composable(
+                    route = "${Nav.SOUL}/{file}",
+                    arguments = listOf(navArgument("file") { type = NavType.StringType })
+                ) { entry ->
+                    SoulScreen(
+                        onBack = { innerNav.popBackStack() },
+                        fileName = entry.arguments?.getString("file")
+                    )
+                }
+                composable(Nav.MINTA_FITUR) {
+                    FeatureRequestScreen(onBack = { innerNav.popBackStack() })
+                }
+                composable(Nav.AUDIT) { AuditScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.AKTIVITAS) {
+                    AktivitasScreen(
+                        onBack = { innerNav.popBackStack() },
+                        onOpenSoul = { innerNav.navigate(Nav.SOUL) }
+                    )
+                }
+            }
+              }
+            }
+          }
+        }
+    }
+
+    // Menu ⋮ tab Apps (dipicu dari top bar).
+    if (showAppsMenu) {
+        AppsOverflowDialog(
+            onDismiss = { showAppsMenu = false },
+            onAddFile = { showAppsMenu = false; pickFile.launch("*/*") },
+            onOpenSettings = {
+                showAppsMenu = false
+                innerNav.navigate(Nav.SETTINGS)
+            }
         )
     }
 }
 
-/** Tombol Chat di tengah bottom bar — aksi utama, selalu menonjol. */
+/** Dialog kecil untuk menu ⋮ tab Apps. */
 @Composable
-private fun BottomBarChatButton(
+private fun AppsOverflowDialog(
+    onDismiss: () -> Unit,
+    onAddFile: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Apps") },
+        text = {
+            Column {
+                Text(
+                    "Tambah file",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onAddFile)
+                        .padding(vertical = 12.dp)
+                )
+                Text(
+                    "Pengaturan",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSettings)
+                        .padding(vertical = 12.dp)
+                )
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text("Tutup")
+            }
+        }
+    )
+}
+
+/**
+ * v10 — Top bar universal semua tab:
+ * kiri tombol bulat 56dp ☰ + dot biru 8dp; tengah avatar 64dp +
+ * pill nama (tap = Layar Agen); kanan tombol bulat 56dp kontekstual
+ * (Chat: 🎁 referral — jadi Stop saat streaming; Kabar/Ide/Sasaran:
+ * ⚙; Apps: ⋮).
+ */
+@Composable
+private fun UniversalTopBar(
+    route: String?,
+    chatState: ChatUiState,
+    identityName: String,
+    avatarPath: String,
+    appPrefs: AppPrefs,
+    onOpenDrawer: () -> Unit,
+    onOpenAgent: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenSupport: () -> Unit = onOpenSettings,
+    onOpenReferral: () -> Unit,
+    onStopStream: () -> Unit,
+    onRetryTools: () -> Unit,
+    onContinueTools: () -> Unit = {},
+    onAppsOverflow: () -> Unit
+) {
+    // v7.4: profil bisa diedit (nama + avatar) dari header.
+    val profileCtx = LocalContext.current
+    val profileScope = rememberCoroutineScope()
+    var profileRefresh by remember { mutableStateOf(0) }
+    var showProfileSheet by remember { mutableStateOf(false) }
+    var showProfileEdit by remember { mutableStateOf(false) }
+    var showEditName by remember { mutableStateOf(false) }
+    var nameDraft by remember { mutableStateOf("") }
+    var nameError by remember { mutableStateOf("") }
+    val displayName = remember(profileRefresh, identityName) {
+        appPrefs.identityName.ifBlank { "Hermes" }
+    }
+    val displayAvatar = remember(profileRefresh, avatarPath) { appPrefs.avatarPath }
+    val pickAvatar = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            profileScope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val input = profileCtx.contentResolver.openInputStream(uri)
+                            ?: error("Gambar tidak bisa dibuka")
+                        val bmp = input.use { BitmapFactory.decodeStream(it) }
+                            ?: error("File gambar rusak/tidak didukung")
+                        // Kompresi + crop tengah persegi maks 512px.
+                        val side = minOf(bmp.width, bmp.height)
+                        val cropped = Bitmap.createBitmap(
+                            bmp, (bmp.width - side) / 2, (bmp.height - side) / 2,
+                            side, side
+                        )
+                        val scaled = Bitmap.createScaledBitmap(
+                            cropped, minOf(512, side), minOf(512, side), true
+                        )
+                        val dir = File(profileCtx.filesDir, "profile").apply { mkdirs() }
+                        val file = File(dir, "avatar.jpg")
+                        file.outputStream().use {
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 88, it)
+                        }
+                        file.absolutePath
+                    }.getOrNull()
+                }
+                if (saved != null) {
+                    appPrefs.avatarPath = saved
+                    profileRefresh++
+                    Toast.makeText(profileCtx, "Avatar diperbarui.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(
+                        profileCtx,
+                        "Gambar rusak/tidak didukung, avatar tidak berubah.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+    if (showProfileSheet) {
+        // v8 pembaruan: sheet profil compact seperti Muse — foto besar
+        // terlihat, pensil menempel di pojok foto membuka editing.
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
+                showProfileSheet = false; showProfileEdit = false
+            },
+            title = null,
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box {
+                        AgentAvatar(
+                            avatarPath = displayAvatar,
+                            size = id.sukiapps.hermes.domain.runtime
+                                .ProfileCore.SHEET_AVATAR_DP.dp
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .size(
+                                    id.sukiapps.hermes.domain.runtime
+                                        .ProfileCore.EDIT_BADGE_DP.dp
+                                )
+                                .align(Alignment.BottomEnd)
+                                .clip(CircleShape)
+                                .clickable {
+                                    showProfileEdit =
+                                        id.sukiapps.hermes.domain.runtime
+                                            .ProfileCore
+                                            .toggleEdit(showProfileEdit)
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = "Edit profil",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Ketuk pensil untuk edit profil",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (showProfileEdit) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement =
+                                androidx.compose.foundation.layout
+                                    .Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    showProfileSheet = false
+                                    showProfileEdit = false
+                                    pickAvatar.launch(
+                                        androidx.activity.result
+                                            .PickVisualMediaRequest(
+                                                ActivityResultContracts
+                                                    .PickVisualMedia.ImageOnly
+                                            )
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Ubah avatar", maxLines = 1) }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    showProfileSheet = false
+                                    showProfileEdit = false
+                                    nameDraft = displayName; nameError = ""
+                                    showEditName = true
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Edit nama", maxLines = 1) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement =
+                                androidx.compose.foundation.layout
+                                    .Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    appPrefs.identityName = "Hermes"
+                                    appPrefs.avatarPath = ""
+                                    profileRefresh++
+                                    showProfileEdit = false
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Reset profil", maxLines = 1) }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    showProfileSheet = false
+                                    showProfileEdit = false
+                                    onOpenAgent()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Layar Agen", maxLines = 1) }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    SupportCard(
+                        savedUrl = appPrefs.supportUrl,
+                        telegramCommunityUrl = appPrefs.telegramCommunityUrl,
+                        telegramDeveloperUrl = appPrefs.telegramDeveloperUrl,
+                        websiteUrl = appPrefs.websiteUrl,
+                        discordUrl = appPrefs.discordUrl,
+                        compact = true,
+                        onOpenSettings = {
+                            showProfileSheet = false
+                            showProfileEdit = false
+                            onOpenSupport()
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        showProfileSheet = false; showProfileEdit = false
+                    }
+                ) { Text("Tutup") }
+            }
+        )
+    }
+    if (showEditName) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showEditName = false },
+            title = { Text("Edit nama") },
+            text = {
+                Column {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = nameDraft, onValueChange = { nameDraft = it },
+                        label = { Text("Nama Hermes") }, singleLine = true
+                    )
+                    if (nameError.isNotBlank()) {
+                        Text(nameError, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val errors = id.sukiapps.hermes.domain.runtime.ProfileCore
+                        .validateName(nameDraft)
+                    if (errors.isNotEmpty()) {
+                        nameError = errors.first()
+                    } else {
+                        appPrefs.identityName =
+                            id.sukiapps.hermes.domain.runtime.ProfileCore
+                                .normalized(nameDraft)
+                        profileRefresh++
+                        showEditName = false
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showEditName = false }
+                ) { Text("Batal") }
+            }
+        )
+    }
+    // Koreksi uji fisik Suki 06:49 WITA: profil terlalu ke samping &
+    // ke atas tertutup notif bar. Edge-to-edge (setDecorFits=false)
+    // wajib hormati statusBars+cutout; profil di tengah persis
+    // (sisi kiri/kanan weight sama), diturunkan padding atas 8dp.
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.statusBars.union(WindowInsets.displayCutout))
+            .padding(horizontal = 8.dp)
+            .padding(top = 2.dp, bottom = 0.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Kiri: ☰ + dot biru (weight sama dengan kanan -> profil tengah).
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Box {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenDrawer)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Menu,
+                        contentDescription = "Riwayat percakapan",
+                        modifier = Modifier.size(HermesIcons.glyph),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .align(Alignment.TopEnd)
+                    .offset(x = (-4).dp, y = 4.dp)
+                    .background(AppAccent, CircleShape)
+            )
+        }
+
+        }
+        // Tengah: avatar + pill nama, persis di tengah layar.
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+            modifier = Modifier.clickable { showProfileSheet = true }
+        ) {
+            AgentAvatar(avatarPath = displayAvatar, size = 30.dp)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    text = displayName,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        // Kanan: kontekstual (weight sama dengan kiri).
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+        when (route) {
+            Nav.CHAT -> {
+                // Stop hanya satu di composer; header bersih tanpa
+                // ikon pause/stop duplikat (koreksi Suki 16:08).
+                CircleTopButton(
+                    icon = Icons.Filled.CardGiftcard,
+                    desc = "Kode referral",
+                    onClick = onOpenReferral
+                )
+            }
+            Nav.APPS -> CircleTopButton(
+                icon = Icons.Filled.MoreVert,
+                desc = "Lainnya",
+                onClick = onAppsOverflow
+            )
+            else -> CircleTopButton(
+                icon = Icons.Filled.Settings,
+                desc = "Pengaturan",
+                onClick = onOpenSettings
+            )
+        }
+        }
+    }
+    if (route == Nav.CHAT) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ToolStatusStrip(
+                state = chatState,
+                onRetry = onRetryTools,
+                onContinue = onContinueTools,
+                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+            )
+        }
+    }
+    }
+}
+
+@Composable
+private fun CircleTopButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
     onClick: () -> Unit
 ) {
-    val scheme = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick,
         shape = CircleShape,
-        color = scheme.primary,
-        tonalElevation = 6.dp,
-        shadowElevation = 6.dp,
-        modifier = Modifier.size(56.dp)
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.Chat,
-                contentDescription = "Chat",
-                modifier = Modifier.size(28.dp),
-                tint = scheme.onPrimary
+                icon,
+                contentDescription = desc,
+                modifier = Modifier.size(HermesIcons.glyph),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
+
+/** Avatar agen: foto dari avatarPath bila ada, else ikon person. */
+@Composable
+private fun AgentAvatar(avatarPath: String, size: androidx.compose.ui.unit.Dp) {
+    var bmp by remember(avatarPath) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(avatarPath) {
+        bmp = withContext(Dispatchers.IO) {
+            runCatching {
+                val f = File(avatarPath)
+                if (avatarPath.isNotBlank() && f.exists()) {
+                    BitmapFactory.decodeFile(f.absolutePath)
+                } else null
+            }.getOrNull()
+        }
+    }
+    val b = bmp
+    if (b != null) {
+        Image(
+            bitmap = b.asImageBitmap(),
+            contentDescription = "Avatar agen",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(AppAccent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Filled.Person,
+                contentDescription = "Avatar agen",
+                tint = Color.White,
+                modifier = Modifier.size(size * 0.55f)
+            )
+        }
+    }
+}
+
+/**
+ * v10 — Bottom nav 5 tab, icon-only tanpa label. Aktif = onSurface,
+ * nonaktif = onSurfaceVariant. State per tab via saveState di selectTab.
+ */
+@Composable
+private fun BottomNav(
+    route: String?,
+    onSelect: (String) -> Unit
+) {
+    val items = listOf(
+        Nav.CHAT to Icons.Filled.Chat to "Chat",
+        Nav.KABAR to Icons.Filled.Newspaper to "Kabar",
+        Nav.IDE to Icons.Filled.Lightbulb to "Ide",
+        Nav.SASARAN to Icons.Filled.Flag to "Sasaran",
+        Nav.APPS to Icons.Filled.GridView to "Apps"
+    )
+    NavigationBar(
+        containerColor = MaterialTheme.colorScheme.background,
+        windowInsets = WindowInsets.navigationBars,
+        modifier = Modifier.height(62.dp)
+    ) {
+        items.forEach { (pair, label) ->
+            val (tab, icon) = pair
+            val selected = route == tab
+            NavigationBarItem(
+                selected = selected,
+                onClick = { if (!selected) onSelect(tab) },
+                icon = {
+                    Icon(
+                        icon,
+                        contentDescription = label,
+                        modifier = Modifier.size(HermesIcons.navGlyph),
+                        tint = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                label = { Text(label, fontSize = 10.sp) },
+                alwaysShowLabel = true,
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    indicatorColor = Color.Transparent
+                )
+            )
+        }
+    }
+}
+
+/* akhir MainActivity */
