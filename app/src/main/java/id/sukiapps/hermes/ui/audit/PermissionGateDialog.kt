@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -53,16 +50,9 @@ fun PermissionGateDialog(gate: PermissionGate) {
                     color = riskColor,
                     style = MaterialTheme.typography.labelLarge
                 )
-                // v20.2 (audit v20, P1): detail kini memuat isi lengkap aksi
-                // (kode Python, prompt, isi skill) — WAJIB bisa digulir, kalau
-                // tidak AlertDialog memotong teks panjang dan user menyetujui
-                // sesuatu yang tidak terbaca.
                 Text(
                     current.detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState())
+                    style = MaterialTheme.typography.bodyMedium
                 )
                 if (current.rememberAllowed) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
