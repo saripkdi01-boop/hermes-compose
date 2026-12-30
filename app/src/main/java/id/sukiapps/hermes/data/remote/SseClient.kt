@@ -2,11 +2,12 @@ package id.sukiapps.hermes.data.remote
 
 import id.sukiapps.hermes.domain.AIHttpException
 import id.sukiapps.hermes.domain.ChatRequest
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicReference
+import id.sukiapps.hermes.domain.tools.ToolParamType
+import id.sukiapps.hermes.domain.tools.ToolRegistry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
@@ -16,17 +17,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.jsonArray
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import id.sukiapps.hermes.tool.ToolCall
-import id.sukiapps.hermes.tool.ToolLoop
-import id.sukiapps.hermes.tool.ToolResult
 import java.io.IOException
-import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,7 +30,19 @@ import javax.inject.Singleton
  * Body identik legacy: {model, messages:[system + 20 terakhir + user],
  * temperature?, top_p?, max_tokens?, stream:true}.
  * Gambar → vision parts image_url (data:image/jpeg;base64,...).
+ *
+ * v10 — pola "selected-context injection" (lihat [buildBody]): bila
+ * request membawa selectedContext (balasan berkutipan), urutan messages
+ * menjadi [system, <kutipan terpilih>, history ringkas, user] — kutipan
+ * yang dipilih user diperlakukan sebagai konteks UTAMA, bukan sekadar
+ * menimpa history. Tanpa selectedContext, susunan tetap seperti legacy.
  */
+/** Event stream: teks delta atau potongan tool call. */
+sealed interface SseEvent {
+    data class Text(val delta: String) : SseEvent
+    data class Tool(val chunk: ToolCallChunk) : SseEvent
+}
+
 @Singleton
 class SseClient @Inject constructor(
     private val client: OkHttpClient
@@ -43,8 +50,63 @@ class SseClient @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
-    fun stream(baseUrl: String, req: ChatRequest): Flow<String> = callbackFlow {
-        val bodyJson = buildBody(req).toString()
+    /**
+     * v10: retry 1× (total 2 percobaan) KHUSUS IOException dengan jitter
+     * 400–1300 ms. HTTP error (AIHttpException, termasuk 4xx) TIDAK
+     * di-retry — langsung diteruskan ke downstream.
+     */
+    fun stream(baseUrl: String, req: ChatRequest): Flow<String> =
+        streamEvents(baseUrl, req, emptyList(), withTools = false)
+            .let { flow ->
+                kotlinx.coroutines.flow.flow {
+                    flow.collect { if (it is SseEvent.Text) emit(it.delta) }
+                }
+            }
+
+    /**
+     * Stream dengan event tool call. [extraMessages] = pesan
+     * assistant(tool_calls)/tool hasil putaran sebelumnya.
+     * Retry 1x hanya IOException sebelum token apa pun terkirim.
+     */
+    fun streamEvents(
+        baseUrl: String,
+        req: ChatRequest,
+        extraMessages: List<JsonObject>,
+        withTools: Boolean
+    ): Flow<SseEvent> = callbackFlow {
+        var currentCall: okhttp3.Call? = null
+        var attempt = 0
+        var lastError: IOException? = null
+        while (attempt < 2) {
+            try {
+                produceOnce(baseUrl, req, extraMessages, withTools) { currentCall = it }
+                lastError = null
+                break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                attempt++
+                if (attempt < 2) delay(400L + kotlin.random.Random.nextLong(900))
+            }
+        }
+        if (lastError != null) close(lastError!!) else close()
+        awaitClose { currentCall?.cancel() }
+    }
+
+    /**
+     * Satu percobaan stream. Melempar IOException bila koneksi gagal di
+     * tengah jalan (di-retry pemanggil) atau AIHttpException untuk HTTP
+     * error (tidak di-retry).
+     */
+    private suspend fun ProducerScope<SseEvent>.produceOnce(
+        baseUrl: String,
+        req: ChatRequest,
+        extraMessages: List<JsonObject>,
+        withTools: Boolean,
+        onCall: (okhttp3.Call) -> Unit
+    ) {
+        val bodyJson = buildBody(req, extraMessages, withTools).toString()
         val request = Request.Builder()
             .url(baseUrl.trimEnd('/') + "/chat/completions")
             .addHeader("Accept", "text/event-stream")
@@ -52,93 +114,92 @@ class SseClient @Inject constructor(
             .post(bodyJson.toRequestBody(mediaType))
             .build()
         val call = client.newCall(request)
-        // v19.1 (audit P0): tombol Stop harus BENAR-BENAR memutus HTTP.
-        // Dulu seluruh baca socket (execute/readUtf8Line, blocking) berjalan
-        // di body producer, sehingga awaitClose { call.cancel() } baru
-        // tercapai SETELAH stream selesai — token terus mengalir (dan
-        // ditagih) sampai server berhenti. Sekarang baca socket dipindah ke
-        // coroutine anak dan producer langsung menunggu di awaitClose:
-        // begitu pengoleksi batal, blok awaitClose jalan seketika →
-        // call.cancel() → readUtf8Line melempar IOException → anak keluar.
-        launch(Dispatchers.IO) {
+        onCall(call)
+        val resp = try {
+            call.execute()
+        } catch (e: IOException) {
+            // Dibatalkan manual (tombol Stop) → anggap selesai normal.
+            if (call.isCanceled()) return
+            throw e
+        }
+        if (!resp.isSuccessful) {
+            val errBody = try {
+                resp.body?.string()?.take(300) ?: ""
+            } catch (e: Exception) { "" }
+            resp.close()
+            throw AIHttpException(mapHttpError(resp.code, errBody))
+        }
+        val body = resp.body
+        if (body == null) {
+            resp.close()
+            throw AIHttpException("Respon server kosong.")
+        }
         try {
-            val resp = call.execute()
-            if (!resp.isSuccessful) {
-                val errBody = try {
-                    resp.body?.string()?.take(300) ?: ""
-                } catch (e: Exception) { "" }
-                resp.close()
-                close(AIHttpException(mapHttpError(resp.code, errBody)))
-                return@launch
-            }
-            val body = resp.body
-            if (body == null) {
-                resp.close()
-                close(AIHttpException("Respon server kosong."))
-                return@launch
-            }
             val source = body.source()
+            // v10: retry hanya aman bila BELUM ada token terkirim (stream
+            // ulang dari awal tidak menduplikasi teks). Putus di tengah
+            // jalan → akhiri normal, teks parsial tersimpan seperti legacy.
+            var sentAny = false
             while (true) {
                 val line = try {
                     source.readUtf8Line()
                 } catch (e: IOException) {
-                    // 14.29 (B6): putus di tengah stream BUKAN penutupan
-                    // normal lagi. Pembatalan user → tutup diam (perilaku
-                    // lama dipertahankan); putus/timeout nyata → error yang
-                    // tampil di chat, bukan balasan terpotong seolah utuh.
-                    // Batas stal transport = readTimeout 120 dtk di
-                    // NetworkModule (SocketTimeoutException) → pesan
-                    // "Stream terhenti" agar spinner tidak abadi.
-                    if (call.isCanceled()) break
-                    resp.close()
-                    close(AIHttpException(streamBreakMessage(e), true))
-                    return@launch
+                    if (call.isCanceled() || sentAny) return
+                    throw e
                 } ?: break // EOF
                 val t = line.trim()
                 if (t.isEmpty() || t.startsWith(":")) continue
                 if (!t.startsWith("data:")) continue
                 val data = t.removePrefix("data:").trim()
                 if (data == "[DONE]") break
-                // 14.29 (B6): parse bertipe — error provider di dalam SSE
-                // (HTTP 200) sebelumnya jatuh ke null yang sama dengan
-                // "bukan konten" dan hilang diam-diam di jalur chat biasa.
-                when (val event = SseDecoder.parseEvent(data)) {
-                    is SseDecoder.SseEvent.Delta -> trySend(event.text)
-                    is SseDecoder.SseEvent.ProviderError -> {
-                        resp.close()
-                        close(AIHttpException("Server menolak: ${event.message}", event.retryable))
-                        return@launch
-                    }
-                    // Ignored (role/usage/[DONE]) dan ParseFailed (baris
-                    // bukan JSON): lewati. ParseFailed sengaja TIDAK
-                    // dijadikan error — provider bisa mengirim baris
-                    // non-JSON (keep-alive/metadata); kegagalan nyata
-                    // (error object, putus, timeout) sudah ditangani di atas.
-                    else -> {}
+                val delta = SseDecoder.extractDelta(data)
+                if (delta != null) {
+                    trySend(SseEvent.Text(delta))
+                    sentAny = true
+                }
+                for (tc in SseDecoder.extractToolCalls(data)) {
+                    trySend(SseEvent.Tool(tc))
+                    sentAny = true
                 }
             }
+        } finally {
             resp.close()
-            close()
-        } catch (e: Exception) {
-            // Pembatalan coroutine → call ikut dibatalkan; tutup normal.
-            if (e is IOException && call.isCanceled()) {
-                close()
-            } else {
-                close(e)
-            }
         }
-        }
-        awaitClose { call.cancel() }
     }
 
-    /** Susun body OpenAI-style — 1:1 dengan legacy buildBody(). */
-    internal fun buildBody(req: ChatRequest): JsonObject {
+    /**
+     * Susun body OpenAI-style — 1:1 dengan legacy buildBody().
+     *
+     * v10 — "selected-context injection": bila [ChatRequest.selectedContext]
+     * non-null (user membalas pesan lama via reply quote), blok itu
+     * disisipkan sebagai pesan "user" TEPAT setelah system prompt dan
+     * SEBELUM history. Ini pola hemat-token: bukan full-history replay —
+     * hanya kutipan terpilih + konteks sekitarnya yang dikirim eksplisit,
+     * sehingga AI menjawab DENGAN konteks yang dipilih user, bukan
+     * sekadar N pesan terakhir.
+     */
+    internal fun buildBody(
+        req: ChatRequest,
+        extraMessages: List<JsonObject> = emptyList(),
+        withTools: Boolean = false
+    ): JsonObject {
         val msgs = buildJsonArray {
             add(buildJsonObject {
                 put("role", "system")
                 put("content", req.systemPrompt)
             })
-            val hist = req.history.takeLast(20)
+            // v10: kutipan terpilih = konteks utama, sebelum history.
+            req.selectedContext?.takeIf { it.isNotBlank() }?.let { ctx ->
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("content", ctx)
+                })
+            }
+            // Upgrade 30 Des 2026: batas "20 terakhir" dihapus — ukuran
+            // history kini dianggarkan ContextEngine (token), bukan
+            // jumlah pesan. Pemanggil lama tetap aman: history pendek
+            // terkirim apa adanya.
+            val hist = req.history
             for (m in hist) {
                 add(buildJsonObject {
                     put("role", m.role)
@@ -173,335 +234,61 @@ class SseClient @Inject constructor(
                     put("content", req.prompt)
                 }
             })
+            for (m in extraMessages) add(m)
         }
         return buildJsonObject {
             put("model", req.model)
             put("messages", msgs)
             put("stream", true)
-            req.temperature?.let { put("temperature", it) }
-            req.topP?.let { put("top_p", it) }
-            req.maxTokens?.let { if (it > 0) put("max_tokens", it) }
-        }
-    }
-
-
-    /**
-     * Sprint 1 Gate 2 — streaming DENGAN tool-loop (web_fetch).
-     *
-     * Sama seperti [stream], ditambah: body memuat `tools[]` dari
-     * [ToolLoop.toolsArray]; delta `tool_calls` diakumulasi per index;
-     * tool dieksekusi via [ToolLoop.execute]; hasilnya di-append sebagai
-     * pesan role=tool lalu request diulang (maks [maxIterations] iterasi,
-     * di-clamp 1..[ToolLoop.HARD_MAX_ITERATIONS]).
-     * Hasil tool TIDAK disimpan ke DB — hanya hidup selama request ini;
-     * yang dipersistensi UI tetap jawaban akhir asisten.
-     */
-    fun streamWithTools(
-        baseUrl: String,
-        req: ChatRequest,
-        onToolEvent: (name: String, ok: Boolean, ms: Long) -> Unit,
-        maxIterations: Int = ToolLoop.DEFAULT_ITERATIONS
-    ): Flow<String> = callbackFlow {
-        val toolsJson: JsonArray =
-            json.parseToJsonElement(ToolLoop.toolsArray(includeSelfUpgrade = false).toString()).jsonArray
-        val messages = mutableListOf<kotlinx.serialization.json.JsonElement>()
-        messages.add(buildJsonObject {
-            put("role", "system")
-            put("content", req.systemPrompt)
-        })
-        for (m in req.history.takeLast(20)) {
-            messages.add(buildJsonObject {
-                put("role", m.role)
-                put("content", m.content)
-            })
-        }
-        messages.add(buildJsonObject {
-            put("role", "user")
-            put("content", req.prompt)
-        })
-        val limit = maxIterations.coerceIn(1, ToolLoop.HARD_MAX_ITERATIONS)
-        // v19.1 (audit P0): sama dengan stream() — baca socket di coroutine
-        // anak; awaitClose memutus call HTTP yang SEDANG aktif begitu
-        // pengoleksi batal (tombol Stop), bukan menunggu stream/iterasi
-        // tool selesai. AtomicReference: dibaca dari thread pembatal.
-        val call = AtomicReference<okhttp3.Call?>(null)
-        // Fallback non-streaming hanya SEKALI per pengiriman: Tes Koneksi
-        // (non-streaming) terbukti lolos pada kasus Jerouter yang stream-nya
-        // kosong, jadi satu percobaan ulang tanpa stream lebih berguna
-        // daripada error langsung — tapi tidak boleh berulang tanpa henti.
-        var fallbackAttempted = false
-        launch(Dispatchers.IO) {
-        try {
-            var iteration = 0
-            var finished = false
-            while (iteration < limit && !finished) {
-                // v19.1: dibatalkan saat tool berjalan → jangan buka
-                // request HTTP baru (hook cancel di atas hanya mengenai
-                // call yang sudah ada saat pembatalan terjadi).
-                if (!isActive) break
-                iteration++
-                val body = buildJsonObject {
-                    put("model", req.model)
-                    put("messages", buildJsonArray { addAll(messages) })
-                    put("stream", true)
-                    put("tools", toolsJson)
-                    put("tool_choice", "auto")
-                    req.temperature?.let { put("temperature", it) }
-                    req.topP?.let { put("top_p", it) }
-                    req.maxTokens?.let { if (it > 0) put("max_tokens", it) }
-                }
-                val request = Request.Builder()
-                    .url(baseUrl.trimEnd('/') + "/chat/completions")
-                    .addHeader("Accept", "text/event-stream")
-                    .addHeader("Cache-Control", "no-cache")
-                    .post(body.toString().toRequestBody(mediaType))
-                    .build()
-                val c = client.newCall(request)
-                call.set(c)
-                // Pembatalan bisa terjadi tepat sebelum set() di atas —
-                // jangan biarkan call baru lolos dari awaitClose.
-                if (!isActive) {
-                    c.cancel()
-                    break
-                }
-                val resp = c.execute()
-                if (!resp.isSuccessful) {
-                    val errBody = try {
-                        resp.body?.string()?.take(300) ?: ""
-                    } catch (e: Exception) { "" }
-                    val code = resp.code
-                    resp.close()
-                    close(AIHttpException(mapHttpError(code, errBody)))
-                    return@launch
-                }
-                val source = resp.body?.source()
-                if (source == null) {
-                    resp.close()
-                    close(AIHttpException("Respon server kosong."))
-                    return@launch
-                }
-                val pending = sortedMapOf<Int, ToolCall>()
-                val iterText = StringBuilder()
-                while (true) {
-                    val line = try {
-                        source.readUtf8Line()
-                    } catch (e: IOException) {
-                        // v19.1 (audit P1): putus di tengah stream BUKAN
-                        // selesai normal (sama dengan perbaikan B6 di
-                        // stream()). Dulu di-break diam-diam → balasan
-                        // terpotong tersimpan seolah utuh. Pembatalan user
-                        // tetap ditutup diam.
-                        resp.close()
-                        if (c.isCanceled()) {
-                            close()
-                        } else {
-                            close(AIHttpException(streamBreakMessage(e), true))
-                        }
-                        return@launch
-                    } ?: break
-                    val t = line.trim()
-                    if (t.isEmpty() || t.startsWith(":")) continue
-                    if (!t.startsWith("data:")) continue
-                    val data = t.removePrefix("data:").trim()
-                    if (data == "[DONE]") break
-                    val chunk = runCatching { JSONObject(data) }.getOrNull()
-                        ?: continue
-                    // 14.21: payload error DI DALAM SSE (HTTP 200) sebelumnya
-                    // hanya di-continue diam-diam sampai stream habis tanpa
-                    // token dan tanpa error — sumber "loading lalu hilang".
-                    // Sekarang error itu diteruskan ke UI sebagai exception.
-                    val sseError = chunk.optJSONObject("error")
-                    if (sseError != null) {
-                        // v19.1: pakai klasifikasi SseDecoder supaya error
-                        // sementara (rate limit/overload) tetap ditandai
-                        // retryable seperti di jalur stream() biasa.
-                        val ev = SseDecoder.parseEvent(data)
-                        val retryable = (ev as? SseDecoder.SseEvent.ProviderError)?.retryable ?: false
-                        val msg = (ev as? SseDecoder.SseEvent.ProviderError)?.message
-                            ?: sseError.optString("message", "")
-                                .ifBlank { sseError.toString().take(200) }
-                        resp.close()
-                        close(AIHttpException("Server menolak: $msg", retryable))
-                        return@launch
-                    }
-                    val delta = chunk.optJSONArray("choices")
-                        ?.optJSONObject(0)
-                        ?.optJSONObject("delta")
-                        ?: continue
-                    val content = delta.optString("content", "")
-                    // 3e (bug "null"): provider yang kehabisan jawaban
-                    // kadang mengirim STRING "null" (bukan JSON null) —
-                    // optString tidak bisa membedakannya dari teks asli,
-                    // jadi saring di sini; kalau tidak, tiap chunk
-                    // menempel "null" dan bubble chat penuh "nullnull...".
-                    if (content.isNotEmpty() && content != "null") {
-                        iterText.append(content)
-                        trySend(content)
-                    }
-                    val tcs = delta.optJSONArray("tool_calls") ?: continue
-                    for (i in 0 until tcs.length()) {
-                        val tc = tcs.optJSONObject(i) ?: continue
-                        val slot = pending.getOrPut(tc.optInt("index", i)) {
-                            ToolCall()
-                        }
-                        val id = tc.optString("id", "")
-                        if (id.isNotEmpty()) slot.id = id
-                        val fn = tc.optJSONObject("function") ?: continue
-                        val name = fn.optString("name", "")
-                        if (name.isNotEmpty()) slot.name = name
-                        slot.argsBuf.append(fn.optString("arguments", ""))
-                    }
-                }
-                resp.close()
-                if (pending.isEmpty()) {
-                    if (iterText.isNotEmpty()) {
-                        finished = true
-                    } else if (!fallbackAttempted) {
-                        // 14.21: stream selesai dengan NOL token dan tanpa
-                        // tool_call — jangan diam. Sekali saja, ulangi
-                        // request yang sama TANPA stream (jalur yang dipakai
-                        // Tes Koneksi dan terbukti lolos) dan tampilkan
-                        // hasilnya sebagai token biasa.
-                        fallbackAttempted = true
-                        val text = fetchNonStreamingText(baseUrl, req, messages)
-                        trySend(text)
-                        finished = true
-                    } else {
-                        close(
-                            AIHttpException(
-                                "Server tidak mengirim jawaban. " +
-                                    "Coba lagi atau ganti model."
-                            )
-                        )
-                        return@launch
-                    }
-                } else {
-                    val assistantMsg = buildJsonObject {
-                        put("role", "assistant")
-                        if (iterText.isEmpty()) {
-                            put("content", JsonNull)
-                        } else {
-                            put("content", iterText.toString())
-                        }
-                        put("tool_calls", buildJsonArray {
-                            for ((_, tc) in pending) {
-                                add(buildJsonObject {
-                                    put("id", tc.id)
-                                    put("type", "function")
-                                    put("function", buildJsonObject {
-                                        put("name", tc.name)
-                                        put("arguments", tc.argsBuf.toString())
+            if (withTools) {
+                // ToolRegistry = sumber kebenaran definisi tools.
+                put("tools", buildJsonArray {
+                    for (spec in ToolRegistry.hermesDefault().specs) {
+                        add(buildJsonObject {
+                            put("type", "function")
+                            put("function", buildJsonObject {
+                                put("name", spec.name)
+                                put("description", spec.description)
+                                put("parameters", buildJsonObject {
+                                    put("type", "object")
+                                    put("properties", buildJsonObject {
+                                        for (param in spec.params) {
+                                            put(param.name, buildJsonObject {
+                                                put(
+                                                    "type",
+                                                    when (param.type) {
+                                                        ToolParamType.STRING -> "string"
+                                                        ToolParamType.NUMBER -> "number"
+                                                        ToolParamType.BOOLEAN -> "boolean"
+                                                    }
+                                                )
+                                                if (param.description.isNotBlank()) {
+                                                    put("description", param.description)
+                                                }
+                                            })
+                                        }
                                     })
+                                    val required = spec.params.filter { it.required }
+                                    if (required.isNotEmpty()) {
+                                        put("required", buildJsonArray {
+                                            required.forEach { add(JsonPrimitive(it.name)) }
+                                        })
+                                    }
                                 })
-                            }
+                            })
                         })
                     }
-                    messages.add(assistantMsg)
-                    for ((_, tc) in pending) {
-                        val t0 = System.currentTimeMillis()
-                        // 14.25: selfupgrade_* tidak pernah dieksekusi dari chat.
-                        val res = ToolLoop.chatRefusal(tc.name)?.let { ToolResult(it, true) }
-                            ?: ToolLoop.execute(tc.name, tc.argsJson())
-                        val ms = System.currentTimeMillis() - t0
-                        onToolEvent(tc.name, !res.isError, ms)
-                        messages.add(buildJsonObject {
-                            put("role", "tool")
-                            put("tool_call_id", tc.id)
-                            put("content", res.content)
-                        })
-                    }
-                }
+                })
             }
-            close()
-        } catch (e: Exception) {
-            if (e is IOException && call.get()?.isCanceled() == true) {
-                close()
-            } else {
-                close(e)
-            }
-        }
-        }
-        awaitClose { call.get()?.cancel() }
-    }
-
-    /**
-     * 14.21: satu request non-streaming dengan konteks pesan yang sama
-     * (tanpa tools). Dipakai SEKALI sebagai fallback saat stream selesai
-     * tanpa token — jalur ini identik dengan yang dipakai Tes Koneksi
-     * (validateModel), sehingga bila server memang menolak streaming untuk
-     * model tersebut, user tetap mendapat jawaban, bukan layar kosong.
-     * Melempar [AIHttpException] bila HTTP gagal atau isi tetap kosong.
-     */
-    private fun fetchNonStreamingText(
-        baseUrl: String,
-        req: ChatRequest,
-        messages: List<kotlinx.serialization.json.JsonElement>
-    ): String {
-        val body = buildJsonObject {
-            put("model", req.model)
-            put("messages", buildJsonArray { addAll(messages) })
-            put("stream", false)
             req.temperature?.let { put("temperature", it) }
             req.topP?.let { put("top_p", it) }
             req.maxTokens?.let { if (it > 0) put("max_tokens", it) }
-        }
-        val request = Request.Builder()
-            .url(baseUrl.trimEnd('/') + "/chat/completions")
-            .post(body.toString().toRequestBody(mediaType))
-            .build()
-        client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                val errBody = try {
-                    resp.body?.string()?.take(300) ?: ""
-                } catch (_: Exception) {
-                    ""
-                }
-                throw AIHttpException(mapHttpError(resp.code, errBody))
-            }
-            val text = try {
-                resp.body?.string().orEmpty()
-            } catch (_: Exception) {
-                ""
-            }
-            val content = runCatching { JSONObject(text) }
-                .getOrNull()
-                ?.optJSONArray("choices")
-                ?.optJSONObject(0)
-                ?.optJSONObject("message")
-                ?.optString("content", "")
-                .orEmpty()
-            // 3e (bug "null"): jawaban non-streaming berupa STRING "null"
-            // diperlakukan sama dengan kosong — lempar supaya pemanggil
-            // menampilkan pesan profesional, bukan "null".
-            if (content.isBlank() || content == "null") {
-                throw AIHttpException(
-                    "Server tidak mengirim jawaban. Coba lagi atau ganti model."
-                )
-            }
-            return content
+            req.reasoningEffort?.takeIf { it in setOf("low", "medium", "high") }
+                ?.let { put("reasoning_effort", it) }
         }
     }
-
-    /**
-     * v19.1: pesan untuk stream yang putus di tengah jalan (bukan dibatalkan
-     * user). Batas stal transport = readTimeout 120 dtk di NetworkModule.
-     */
-    internal fun streamBreakMessage(e: IOException): String =
-        if (e is java.net.SocketTimeoutException) {
-            "Stream terhenti: tidak ada data selama 120 detik. " +
-                "Coba lagi atau ganti model."
-        } else {
-            "Stream terputus: " +
-                (e.message?.take(160) ?: "koneksi gagal") + ". Coba lagi."
-        }
 
     /** Mapping error HTTP → pesan Indonesia (dipertahankan dari legacy). */
-    internal fun mapHttpError(code: Int, errBody: String): String = when (code) {
-        401 -> "API key salah atau kedaluwarsa (401). Perbarui di Pengaturan."
-        429 -> "Batas request tercapai (429). Coba lagi sebentar."
-        404 -> "Model tidak tersedia (404). Pilih model lain."
-        504 -> "Model timeout (504). Coba model lain yang lebih cepat."
-        else -> "Server menolak (HTTP $code)" +
-            (if (errBody.isBlank()) "." else ": $errBody")
-    }
+    internal fun mapHttpError(code: Int, errBody: String): String =
+        id.sukiapps.hermes.domain.ChatErrors.fromHttp(code, errBody).userMessage
 }
