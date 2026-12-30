@@ -9,11 +9,11 @@ plugins {
 }
 android {
     namespace = "id.sukiapps.hermes"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "id.sukiapps.hermes"
         minSdk = 30
-        targetSdk = 35
+        targetSdk = 36
         // Label produk Hermes v8; versionCode harus di atas repo publik
         // main (20.2/code66) agar APK bisa menimpa versi di HP Suki.
         versionCode = 68
@@ -113,20 +113,20 @@ dependencies {
 }
 
 // v7.4: Python tertanam (Chaquopy, MIT; CPython PSF).
-// Build machine Python harus 3.12.x (VM: 3.12.3). Path tidak
-// dikunci ke satu lokasi: CI runner bisa menaruh python3.12 di
-// PATH tanpa /usr/bin/python3.12, dan path mati membuat task
-// findPythonCommand gagal sebelum kompilasi.
+// Versi Python aplikasi mengikuti build machine: Chaquopy mewajibkan
+// buildPython major.minor sama dengan versi aplikasi. VM lokal punya
+// 3.12, runner GitHub hanya 3.14 (terbukti anotasi CI 30 Des 2026),
+// jadi versi dideteksi dari binary yang benar-benar ada.
 chaquopy {
     defaultConfig {
-        version = "3.12"
-        val pythonCandidates = listOf(
-            "/usr/bin/python3.12",
-            "/usr/local/bin/python3.12",
-            "/opt/hostedtoolcache/Python/3.12.0/x64/bin/python3.12"
-        )
+        val pythonVersions = listOf("3.12", "3.14", "3.13", "3.11")
+        val detectedVersion = pythonVersions.firstOrNull { v ->
+            listOf("/usr/bin/python$v", "/usr/local/bin/python$v").any { file(it).exists() }
+        } ?: "3.12"
+        version = detectedVersion
         buildPython = listOf(
-            pythonCandidates.firstOrNull { file(it).exists() } ?: "python3.12"
+            listOf("/usr/bin/python$detectedVersion", "/usr/local/bin/python$detectedVersion")
+                .firstOrNull { file(it).exists() } ?: "python$detectedVersion"
         )
     }
 }
