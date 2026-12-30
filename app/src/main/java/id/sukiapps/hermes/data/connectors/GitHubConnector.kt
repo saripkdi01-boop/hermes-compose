@@ -1,15 +1,21 @@
 package id.sukiapps.hermes.data.connectors
+
 import android.util.Base64
 import id.sukiapps.hermes.data.audit.DangerLevel
 import id.sukiapps.hermes.data.audit.PermissionGate
-import id.sukiapps.hermes.data.audit.SecurityPolicy
+import id.sukiapps.hermes.domain.ApprovalGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import id.sukiapps.hermes.domain.tools.GitHubText
+import id.sukiapps.hermes.domain.tools.GitHubUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,6 +23,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+
 /** Info satu workflow run GitHub Actions. */
 data class GhRun(
     val name: String,
@@ -24,14 +31,28 @@ data class GhRun(
     val conclusion: String?,
     val url: String
 )
+
 /**
- * Konektor GitHub — AKSI MANUAL via tombol di Pengaturan.
- * BUKAN dipakai agen otomatis: setiap pemanggilan berasal dari ketukan user.
- * Auth: Personal Access Token milik user (terenkripsi via KeyVault.putSecret).
- * 0 dependensi baru.
+ * Konektor GitHub. Baca (repo/readme/tree/file/runs) boleh dipanggil
+ * tool chat read-only; tulis/push/trigger tetap manual + PermissionGate.
+ * Auth: PAT user terenkripsi KeyVault "github_pat"; repo publik bisa
+ * dibaca tanpa token. Token tidak pernah masuk result/error/log.
  */
 @Singleton
-class GitHubConnector @Inject constructor() {
+class GitHubConnector @Inject constructor(
+    // v11 TIER 1 F2 — gate notifikasi sentral; PermissionGate dialog tetap
+    // sebagai lapisan kedua untuk aksi foreground.
+    private val approvalGate: ApprovalGate
+) {
+
+    /** Helper: ApprovalGate v11 sebelum PermissionGate dialog. */
+    private suspend fun v11approve(title: String, detail: String): Boolean =
+        approvalGate.requireApproval(
+            "github",
+            title,
+            detail,
+            "{\"title\":\"${title.replace("\"", "'")}\",\"detail\":\"${detail.take(200).replace("\"", "'")}\"}"
+        )
     // Client sendiri TANPA AuthInterceptor (interceptor itu untuk Jerouter).
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -39,12 +60,16 @@ class GitHubConnector @Inject constructor() {
         .build()
     private val json = Json { ignoreUnknownKeys = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
-    private fun authed(url: String, pat: String): Request.Builder =
-        Request.Builder()
-            .url(url)
-            .addHeader("Authorization", "Bearer $pat")
+
+    private fun authed(url: String, pat: String): Request.Builder {
+        val b = Request.Builder().url(url)
             .addHeader("Accept", "application/vnd.github+json")
             .addHeader("X-GitHub-Api-Version", "2022-11-28")
+            .addHeader("User-Agent", "HermesApp")
+        if (pat.isNotBlank()) b.addHeader("Authorization", "Bearer $pat")
+        return b
+    }
+
     /** Tes koneksi: list repo milik user (butuh scope `repo`). */
     suspend fun listRepos(pat: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
@@ -60,6 +85,7 @@ class GitHubConnector @Inject constructor() {
                 }
             }
         }
+
     /**
      * Trigger workflow_dispatch (butuh scope `workflow`). Mentah — hanya
      * dipanggil via [triggerDispatchGated].
@@ -83,7 +109,8 @@ class GitHubConnector @Inject constructor() {
             }
         }
     }
-    /** Chokepoint publik: trigger workflow — selalu lewat PermissionGate (MEDIUM). */
+
+    /** Chokepoint publik: trigger workflow — ApprovalGate v11 dulu, lalu PermissionGate (MEDIUM). */
     suspend fun triggerDispatchGated(
         gate: PermissionGate,
         pat: String,
@@ -92,14 +119,15 @@ class GitHubConnector @Inject constructor() {
         workflowFile: String,
         ref: String = "main"
     ): Result<Unit> {
-        val ok = gate.request(
-            "GitHub",
-            "Jalankan workflow $workflowFile ($ref) di $owner/$repo",
-            DangerLevel.MEDIUM
-        )
+        val detail = "Jalankan workflow $workflowFile ($ref) di $owner/$repo"
+        if (!v11approve("Trigger workflow GitHub", detail)) {
+            return Result.failure(Exception("Ditolak — dicatat di Riwayat Izin."))
+        }
+        val ok = gate.request("GitHub", detail, DangerLevel.MEDIUM)
         if (!ok) return Result.failure(Exception("Ditolak — dicatat di Riwayat Izin."))
         return triggerDispatch(pat, owner, repo, workflowFile, ref)
     }
+
     /**
      * SHA file di repo via Contents API. null bila file belum ada (404) —
      * artinya operasi berikutnya = create, bukan update.
@@ -124,34 +152,7 @@ class GitHubConnector @Inject constructor() {
             }
         }
     }
-    /** Baca isi file teks via Contents API (read-only). Null bila 404. */
-    suspend fun getFileContent(
-        pat: String,
-        owner: String,
-        repo: String,
-        path: String
-    ): Result<String?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://api.github.com/repos/$owner/$repo/contents/$path"
-            val req = authed(url, pat).build()
-            client.newCall(req).execute().use { resp ->
-                when {
-                    resp.code == 404 -> null
-                    !resp.isSuccessful -> throw Exception(mapError(resp.code))
-                    else -> {
-                        val dto = json.decodeFromString<GhFileContent>(
-                            resp.body?.string() ?: "{}"
-                        )
-                        val raw = Base64.decode(
-                            dto.content.replace("\n", ""),
-                            Base64.DEFAULT
-                        )
-                        String(raw, Charsets.UTF_8)
-                    }
-                }
-            }
-        }
-    }
+
     /**
      * Buat/update file via Contents API. Mentah — hanya dipanggil via
      * [putContentsGated]/[pushFilesGated]. Butuh scope `repo`.
@@ -166,10 +167,6 @@ class GitHubConnector @Inject constructor() {
         branch: String = "main"
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            // GUARD KEAMANAN (v14.9): tolak write ke repo/CI/skrip/biner
-            // sebelum token PAT sempat tersentuh ke endpoint GitHub.
-            val blocked = SecurityPolicy.blockedReason(owner, repo, path, content)
-            if (blocked != null) throw Exception(blocked)
             val sha = getFileSha(pat, owner, repo, path).getOrThrow()
             val url = "https://api.github.com/repos/$owner/$repo/contents/$path"
             val body = buildJsonObject {
@@ -193,7 +190,8 @@ class GitHubConnector @Inject constructor() {
             }
         }
     }
-    /** Chokepoint publik: tulis 1 file — selalu lewat PermissionGate (MEDIUM). */
+
+    /** Chokepoint publik: tulis 1 file — ApprovalGate v11 dulu, lalu PermissionGate (MEDIUM). */
     suspend fun putContentsGated(
         gate: PermissionGate,
         pat: String,
@@ -201,16 +199,20 @@ class GitHubConnector @Inject constructor() {
         repo: String,
         path: String,
         content: String,
-        message: String
+        message: String,
+        branch: String = "main"
     ): Result<Unit> {
-        val ok = gate.request(
-            "GitHub",
-            "Tulis file:\n$path\nke $owner/$repo@main\n\n$message",
-            DangerLevel.MEDIUM
-        )
+        val detail = "Tulis file GitHub\nRepo: $owner/$repo\nBranch: $branch\nPath: $path\n" +
+            "Pesan commit: $message\nIsi: ${content.length} karakter\n---\n" +
+            content.take(1200) + if (content.length > 1200) "\n…[pratinjau dipotong]" else ""
+        if (!v11approve("Tulis file GitHub", detail)) {
+            return Result.failure(Exception("Ditolak — dicatat di Riwayat Izin."))
+        }
+        val ok = gate.request("GitHub", detail, DangerLevel.HIGH)
         if (!ok) return Result.failure(Exception("Ditolak — dicatat di Riwayat Izin."))
-        return putContents(pat, owner, repo, path, content, message)
+        return putContents(pat, owner, repo, path, content, message, branch)
     }
+
     /**
      * Chokepoint publik: push N file sekaligus — SATU popup untuk semuanya
      * (bukan N popup). Dipakai layar "Minta Fitur".
@@ -224,11 +226,11 @@ class GitHubConnector @Inject constructor() {
         message: String
     ): Result<Int> {
         val listing = files.joinToString("\n") { (p, _) -> "• $p" }
-        val ok = gate.request(
-            "GitHub",
-            "Push ${files.size} file ke $owner/$repo@main:\n$listing\n\n$message",
-            DangerLevel.MEDIUM
-        )
+        val detail = "Push ${files.size} file ke $owner/$repo@main:\n$listing\n\n$message"
+        if (!v11approve("Push file GitHub", detail)) {
+            return Result.failure(Exception("Ditolak — dicatat di Riwayat Izin."))
+        }
+        val ok = gate.request("GitHub", detail, DangerLevel.MEDIUM)
         if (!ok) return Result.failure(Exception("Ditolak — dicatat di Riwayat Izin."))
         var n = 0
         for ((path, content) in files) {
@@ -237,6 +239,7 @@ class GitHubConnector @Inject constructor() {
         }
         return Result.success(n)
     }
+
     /** 5 workflow run terakhir sebuah repo. */
     suspend fun latestRuns(
         pat: String,
@@ -254,212 +257,201 @@ class GitHubConnector @Inject constructor() {
             }
         }
     }
-    /**
-     * Self-Upgrade (14.8): metode MENTAH tanpa PermissionGate — HANYA
-     * dipanggil SelfUpgradeTools yang sudah memeriksa toggle kill
-     * switch + prefix branch + repo Hermes sendiri. Jangan panggil
-     * dari tempat lain. Semua butuh scope PAT `repo`.
-     */
-    /** SHA head sebuah branch via Git refs API. */
-    suspend fun getBranchSha(
-        pat: String,
-        owner: String,
-        repo: String,
-        branch: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url =
-                "https://api.github.com/repos/$owner/$repo/git/ref/heads/$branch"
-            val req = authed(url, pat).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw Exception(mapError(resp.code))
-                json.decodeFromString<GhRef>(
-                    resp.body?.string() ?: "{}"
-                ).obj.sha
+
+
+    // ---------- READ-ONLY untuk tool chat (v7.2) ----------
+    private fun getText(pat: String, url: String, accept: String? = null, maxBytes: Int = 1_048_576): String {
+        val b = authed(url, pat)
+        if (accept != null) b.header("Accept", accept)
+        client.newCall(b.build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw Exception(mapReadError(resp.code, pat.isNotBlank()))
+            val body = resp.body ?: throw Exception("Respons GitHub kosong.")
+            val bytes = body.byteStream().use { input ->
+                val buf = ByteArray(maxBytes); var off = 0
+                while (off < maxBytes) {
+                    val n = input.read(buf, off, maxBytes - off)
+                    if (n < 0) break; off += n
+                }
+                buf.copyOf(off)
             }
-        }
-    }
-    /**
-     * Buat branch baru dari main — atau PAKAI ULANG bila sudah ada
-     * (14.11: perbaikan loop branch kosong 25 Okt 00:20 — sesi agen
-     * yang gagal tidak boleh mencetak branch v2/v3). Hasil: true =
-     * baru dibuat, false = sudah ada dan dipakai ulang.
-     */
-    suspend fun createBranch(
-        pat: String,
-        owner: String,
-        repo: String,
-        branch: String
-    ): Result<Boolean> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (getBranchSha(pat, owner, repo, branch).isSuccess) {
-                return@runCatching false
-            }
-            val sha = getBranchSha(pat, owner, repo, "main").getOrThrow()
-            val url = "https://api.github.com/repos/$owner/$repo/git/refs"
-            val body = buildJsonObject {
-                put("ref", "refs/heads/$branch")
-                put("sha", sha)
-            }.toString().toRequestBody(mediaType)
-            val req = authed(url, pat).post(body).build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.code != 201) throw Exception(mapError(resp.code))
-            }
-            true
-        }
-    }
-    /**
-     * Tulis file ke branch BUKAN main — mentah, hanya untuk
-     * SelfUpgradeTools (sudah memeriksa toggle + prefix branch).
-     */
-    suspend fun putContentsOnBranch(
-        pat: String,
-        owner: String,
-        repo: String,
-        path: String,
-        content: String,
-        message: String,
-        branch: String
-    ): Result<Unit> =
-        putContents(pat, owner, repo, path, content, message, branch)
-    /** Buat pull request branch -> main. Hasil = nomor PR. */
-    suspend fun createPullRequest(
-        pat: String,
-        owner: String,
-        repo: String,
-        head: String,
-        title: String,
-        bodyText: String
-    ): Result<Int> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://api.github.com/repos/$owner/$repo/pulls"
-            val body = buildJsonObject {
-                put("title", title)
-                put("head", head)
-                put("base", "main")
-                put("body", bodyText)
-            }.toString().toRequestBody(mediaType)
-            val req = authed(url, pat).post(body).build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.code != 201) throw Exception(mapError(resp.code))
-                json.decodeFromString<GhPr>(
-                    resp.body?.string() ?: "{}"
-                ).number
-            }
-        }
-    }
-    /**
-     * PR TERBUKA dari sebuah head branch (14.11: pakai-ulang PR —
-     * sesi lanjutan tidak boleh membuka PR duplikat dari branch
-     * yang sama). Null bila belum ada PR terbuka dari branch itu.
-     */
-    suspend fun getOpenPullRequest(
-        pat: String,
-        owner: String,
-        repo: String,
-        head: String
-    ): Result<Int?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://api.github.com/repos/$owner/$repo/pulls" +
-                "?state=open&head=$owner:$head&per_page=5"
-            val req = authed(url, pat).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw Exception(mapError(resp.code))
-                json.decodeFromString<List<GhPr>>(
-                    resp.body?.string() ?: "[]"
-                ).firstOrNull()?.number
-            }
+            if (bytes.any { it == 0.toByte() }) throw Exception("File biner tidak bisa dibaca sebagai teks.")
+            return GitHubText.sanitize(String(bytes, Charsets.UTF_8), pat)
         }
     }
 
-    /** SHA head sebuah PR. */
-    suspend fun getPullHeadSha(
-        pat: String,
-        owner: String,
-        repo: String,
-        pr: Int
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://api.github.com/repos/$owner/$repo/pulls/$pr"
-            val req = authed(url, pat).build()
+    private fun obj(pat: String, url: String): JsonObject =
+        json.parseToJsonElement(getText(pat, url)) as? JsonObject
+            ?: throw Exception("Respons GitHub tidak dikenali.")
+
+    private fun JsonObject.str(k: String): String =
+        (this[k] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+    private fun requireRepo(owner: String, repo: String) {
+        require(GitHubUrl.isValidOwnerRepo(owner, repo)) { "Owner/repo GitHub tidak valid." }
+    }
+
+    suspend fun readRepos(pat: String, owner: String, limit: Int): Result<String> =
+        withContext(Dispatchers.IO) { runCatching {
+            val n = limit.coerceIn(1, 50)
+            val url = if (owner.isBlank()) {
+                if (pat.isBlank()) throw Exception("Token GitHub belum terhubung. Hubungkan di Pengaturan → Konektor, atau sebut owner publik.")
+                "https://api.github.com/user/repos?per_page=$n&sort=updated"
+            } else {
+                require(GitHubUrl.isValidOwnerRepo(owner, "x")) { "Owner GitHub tidak valid." }
+                "https://api.github.com/users/${GitHubUrl.enc(owner)}/repos?per_page=$n&sort=updated"
+            }
+            val arr = json.parseToJsonElement(getText(pat, url)) as? JsonArray
+                ?: throw Exception("Respons GitHub tidak dikenali.")
+            if (arr.isEmpty()) "Tidak ada repo ditemukan."
+            else arr.take(n).joinToString("\n") { el ->
+                val o = el as? JsonObject
+                "- ${o?.str("full_name")} (${if (o?.str("private") == "true") "privat" else "publik"}, " +
+                    "${(o?.str("language") ?: "").ifBlank { "-" }}) ${o?.str("description")}".trim()
+            }
+        } }
+
+    suspend fun readRepo(pat: String, owner: String, repo: String): Result<String> =
+        withContext(Dispatchers.IO) { runCatching {
+            requireRepo(owner, repo)
+            val o = obj(pat, "https://api.github.com/repos/$owner/${repo.removeSuffix(".git")}")
+            listOf(
+                "Repo: ${o.str("full_name")}", "URL: ${o.str("html_url")}",
+                "Deskripsi: ${o.str("description").ifBlank { "-" }}",
+                "Visibilitas: ${if (o.str("private") == "true") "privat" else "publik"}",
+                "Bahasa utama: ${o.str("language").ifBlank { "-" }}",
+                "Branch default: ${o.str("default_branch")}",
+                "Stars: ${o.str("stargazers_count")} · Forks: ${o.str("forks_count")} · Issues terbuka: ${o.str("open_issues_count")}",
+                "Update terakhir: ${o.str("updated_at")}"
+            ).joinToString("\n")
+        } }
+
+    suspend fun readReadme(pat: String, owner: String, repo: String): Result<String> =
+        withContext(Dispatchers.IO) { runCatching {
+            requireRepo(owner, repo)
+            val text = getText(pat, "https://api.github.com/repos/$owner/${repo.removeSuffix(".git")}/readme",
+                accept = "application/vnd.github.raw+json", maxBytes = 262_144)
+            "[README $owner/$repo]\n" + GitHubText.cap(text)
+        } }
+
+    suspend fun readTree(pat: String, owner: String, repo: String, path: String, ref: String, limit: Int): Result<String> =
+        withContext(Dispatchers.IO) { runCatching {
+            requireRepo(owner, repo)
+            if (path.isNotBlank()) require(GitHubText.validPath(path)) { "Path GitHub tidak valid." }
+            val base = "https://api.github.com/repos/$owner/${repo.removeSuffix(".git")}/contents" +
+                if (path.isBlank()) "" else "/" + GitHubUrl.encodePath(path)
+            val url = base + if (ref.isNotBlank()) "?ref=${GitHubUrl.enc(ref)}" else ""
+            val el = json.parseToJsonElement(getText(pat, url))
+            val arr = el as? JsonArray ?: return@runCatching "Path itu file, bukan folder. Pakai github_file untuk membacanya."
+            val n = limit.coerceIn(1, 200)
+            val lines = arr.take(n).map { item ->
+                val o = item as? JsonObject
+                val type = o?.str("type").orEmpty()
+                "- ${if (type == "dir") "📁" else "📄"} ${o?.str("path")} (${o?.str("size")} byte)"
+            }
+            "Isi ${path.ifBlank { "root" }} $owner/$repo (${arr.size} item" +
+                (if (arr.size > n) ", ditampilkan $n" else "") + "):\n" + lines.joinToString("\n")
+        } }
+
+    suspend fun readFile(pat: String, owner: String, repo: String, path: String, ref: String): Result<String> =
+        withContext(Dispatchers.IO) { runCatching {
+            requireRepo(owner, repo)
+            require(GitHubText.validPath(path)) { "Path file GitHub tidak valid." }
+            val url = "https://api.github.com/repos/$owner/${repo.removeSuffix(".git")}/contents/" +
+                GitHubUrl.encodePath(path) + if (ref.isNotBlank()) "?ref=${GitHubUrl.enc(ref)}" else ""
+            val text = getText(pat, url, accept = "application/vnd.github.raw+json", maxBytes = 262_144)
+            "[File $owner/$repo/$path]\n" + GitHubText.cap(text)
+        } }
+
+    suspend fun readRuns(pat: String, owner: String, repo: String, limit: Int): Result<String> =
+        withContext(Dispatchers.IO) { runCatching {
+            requireRepo(owner, repo)
+            val n = limit.coerceIn(1, 20)
+            val o = obj(pat, "https://api.github.com/repos/$owner/${repo.removeSuffix(".git")}/actions/runs?per_page=$n")
+            val runs = o["workflow_runs"] as? JsonArray ?: JsonArray(emptyList())
+            if (runs.isEmpty()) "Belum ada workflow run di $owner/$repo."
+            else runs.joinToString("\n") { el ->
+                val r = el as? JsonObject
+                "- ${r?.str("name")}: ${r?.str("status")}/${(r?.str("conclusion") ?: "").ifBlank { "-" }} ${r?.str("html_url")}"
+            }
+        } }
+
+    private fun mapReadError(code: Int, hasToken: Boolean): String = when (code) {
+        401 -> "Token GitHub salah/kedaluwarsa. Perbarui di Pengaturan → Konektor."
+        403 -> "GitHub menolak (403): rate limit atau scope token kurang."
+        404 -> if (hasToken) "Repo/file tidak ditemukan atau token tidak punya akses (404)."
+               else "Repo/file tidak ditemukan, privat, atau butuh token. Hubungkan GitHub di Pengaturan → Konektor (404)."
+        else -> "GitHub menolak (HTTP $code)."
+    }
+
+
+    // Payload murni untuk tes.
+    fun issuePayload(title: String, body: String): String = buildJsonObject {
+        put("title", title); if (body.isNotBlank()) put("body", body)
+    }.toString()
+    fun prPayload(title: String, body: String, head: String, base: String): String = buildJsonObject {
+        put("title", title); if (body.isNotBlank()) put("body", body)
+        put("head", head); put("base", base)
+    }.toString()
+    fun branchPayload(branch: String, sha: String): String = buildJsonObject {
+        put("ref", "refs/heads/$branch"); put("sha", sha)
+    }.toString()
+
+    private suspend fun postJson(pat: String, url: String, payload: String): String =
+        withContext(Dispatchers.IO) {
+            val req = authed(url, pat).post(payload.toRequestBody(mediaType)).build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw Exception(mapError(resp.code))
-                json.decodeFromString<GhPr>(
-                    resp.body?.string() ?: "{}"
-                ).head.sha
+                val body = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) throw Exception(mapReadError(resp.code, pat.isNotBlank()))
+                GitHubText.sanitize(body, pat)
             }
         }
-    }
-    /** Status CI gabungan sebuah commit: success/pending/failure/error. */
-    suspend fun getCombinedStatus(
-        pat: String,
-        owner: String,
-        repo: String,
-        sha: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url =
-                "https://api.github.com/repos/$owner/$repo/commits/$sha/status"
-            val req = authed(url, pat).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw Exception(mapError(resp.code))
-                json.decodeFromString<GhStatus>(
-                    resp.body?.string() ?: "{}"
-                ).state
+
+    suspend fun createBranchGated(gate: PermissionGate, pat: String, owner: String, repo: String,
+        branch: String, fromRef: String): Result<String> {
+        requireRepo(owner, repo)
+        require(branch.isNotBlank() && !branch.contains("..") && !branch.startsWith("/")) { "Nama branch tidak valid." }
+        val detail = "Buat branch GitHub\nRepo: $owner/$repo\nBranch baru: $branch\nDari: ${fromRef.ifBlank { "branch default" }}"
+        if (!gate.request("GitHub", detail, DangerLevel.HIGH))
+            return Result.failure(Exception("Ditolak user — dicatat di Riwayat Izin."))
+        return runCatching {
+            val ref = fromRef.ifBlank {
+                obj(pat, "https://api.github.com/repos/$owner/$repo").str("default_branch").ifBlank { "main" }
             }
+            val refObj = obj(pat, "https://api.github.com/repos/$owner/$repo/git/ref/heads/${GitHubUrl.encodePath(ref)}")
+            val sha = (refObj["object"] as? JsonObject)?.str("sha").orEmpty()
+            require(sha.isNotBlank()) { "SHA branch asal tidak ditemukan." }
+            postJson(pat, "https://api.github.com/repos/$owner/$repo/git/refs", branchPayload(branch, sha))
+            "Branch $branch dibuat di $owner/$repo dari $ref."
         }
     }
-    /** Merge PR ke main (metode merge commit). */
-    suspend fun mergePullRequest(
-        pat: String,
-        owner: String,
-        repo: String,
-        pr: Int
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://api.github.com/repos/$owner/$repo/pulls/$pr/merge"
-            val body = buildJsonObject {
-                put("merge_method", "merge")
-            }.toString().toRequestBody(mediaType)
-            val req = authed(url, pat).put(body).build()
-            client.newCall(req).execute().use { resp ->
-                // Sukses = 200. 409 = PR belum bisa di-merge.
-                if (resp.code != 200) throw Exception(mapError(resp.code))
-            }
+
+    suspend fun createIssueGated(gate: PermissionGate, pat: String, owner: String, repo: String,
+        title: String, body: String): Result<String> {
+        requireRepo(owner, repo); require(title.isNotBlank()) { "Judul issue wajib." }
+        val detail = "Buat issue GitHub\nRepo: $owner/$repo\nJudul: $title\n---\n${body.take(1200)}"
+        if (!gate.request("GitHub", detail, DangerLevel.HIGH))
+            return Result.failure(Exception("Ditolak user — dicatat di Riwayat Izin."))
+        return runCatching {
+            val out = postJson(pat, "https://api.github.com/repos/$owner/$repo/issues", issuePayload(title, body))
+            val o = json.parseToJsonElement(out) as? JsonObject
+            "Issue dibuat: #${o?.str("number")} ${o?.str("html_url")}"
         }
     }
-    /**
-     * Buat DRAFT rilis (draft=true: tidak terlihat UpdateChecker
-     * sampai maintainer melampirkan APK signed lalu publish).
-     * Hasil = URL halaman draft rilis.
-     */
-    suspend fun createReleaseDraft(
-        pat: String,
-        owner: String,
-        repo: String,
-        tag: String,
-        name: String,
-        bodyText: String
-    ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val url = "https://api.github.com/repos/$owner/$repo/releases"
-            val body = buildJsonObject {
-                put("tag_name", tag)
-                put("target_commitish", "main")
-                put("name", name)
-                put("body", bodyText)
-                put("draft", true)
-                put("prerelease", false)
-            }.toString().toRequestBody(mediaType)
-            val req = authed(url, pat).post(body).build()
-            client.newCall(req).execute().use { resp ->
-                if (resp.code != 201) throw Exception(mapError(resp.code))
-                json.decodeFromString<GhRelease>(
-                    resp.body?.string() ?: "{}"
-                ).html_url
-            }
+
+    suspend fun createPrGated(gate: PermissionGate, pat: String, owner: String, repo: String,
+        title: String, body: String, head: String, base: String): Result<String> {
+        requireRepo(owner, repo)
+        require(title.isNotBlank() && head.isNotBlank() && base.isNotBlank()) { "Judul/head/base PR wajib." }
+        val detail = "Buat pull request GitHub (tanpa merge)\nRepo: $owner/$repo\n$head → $base\nJudul: $title\n---\n${body.take(1200)}"
+        if (!gate.request("GitHub", detail, DangerLevel.HIGH))
+            return Result.failure(Exception("Ditolak user — dicatat di Riwayat Izin."))
+        return runCatching {
+            val out = postJson(pat, "https://api.github.com/repos/$owner/$repo/pulls", prPayload(title, body, head, base))
+            val o = json.parseToJsonElement(out) as? JsonObject
+            "PR dibuat: #${o?.str("number")} ${o?.str("html_url")}"
         }
     }
+
     private fun mapError(code: Int): String = when (code) {
         401 -> "PAT salah/kedaluwarsa (401)."
         403 -> "Scope PAT kurang (403). Butuh repo + workflow."
@@ -467,31 +459,16 @@ class GitHubConnector @Inject constructor() {
         422 -> "Validasi GitHub gagal (422) — cek path file."
         else -> "GitHub menolak (HTTP $code)."
     }
+
     @Serializable
     private data class GhContent(val sha: String = "")
-    @Serializable
-    private data class GhRef(
-        @SerialName("object") val obj: GhRefObj = GhRefObj()
-    )
-    @Serializable
-    private data class GhRefObj(val sha: String = "")
-    @Serializable
-    private data class GhPr(
-        val number: Int = 0,
-        val head: GhPrHead = GhPrHead()
-    )
-    @Serializable
-    private data class GhPrHead(val sha: String = "")
-    @Serializable
-    private data class GhStatus(val state: String = "")
-    @Serializable
-    private data class GhRelease(val html_url: String = "")
-    @Serializable
-    private data class GhFileContent(val content: String = "", val encoding: String = "")
+
     @Serializable
     private data class GhRepo(val full_name: String = "")
+
     @Serializable
     private data class GhRunsResponse(val workflow_runs: List<GhRunDto> = emptyList())
+
     @Serializable
     private data class GhRunDto(
         val name: String = "",
