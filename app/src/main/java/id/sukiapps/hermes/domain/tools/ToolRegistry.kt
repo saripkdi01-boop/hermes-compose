@@ -337,7 +337,7 @@ class ToolRegistry(val specs: List<ToolSpec>) {
                     listOf(ToolParam("project", maxLength=100), ToolParam("format", required=false, maxLength=10))),
                 ToolSpec("research_recheck", "Periksa ulang URL riset, bandingkan snapshot, sorot diff harga/stok/info.",
                     listOf(ToolParam("project", maxLength=100), ToolParam("url", maxLength=2048))),
-                ToolSpec("browser_backend", "Playwright via backend bridge (tidak tertanam Android). action=extract|screenshot|goto. WAJIB izin user.",
+                ToolSpec("browser_backend", "Playwright MCP resmi via backend bridge (tidak tertanam Android). action=extract|screenshot|goto. WAJIB izin user.",
                     listOf(ToolParam("action", maxLength=30), ToolParam("url", maxLength=2048)),
                     sensitive=true, risk=ToolRisk.WRITE)
 

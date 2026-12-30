@@ -60,11 +60,12 @@ fun PythonSection(vm: AgentHubViewModel, note: (String) -> Unit) {
     LaunchedEffect(Unit) { version = runtime.pythonVersion() }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Python tertanam", style = MaterialTheme.typography.titleMedium)
+            Text("Python lewat chat", style = MaterialTheme.typography.titleMedium)
             Text(version, style = MaterialTheme.typography.bodySmall)
             Text(
-                "Script jalan di sandbox Hermes dengan batas waktu/output. " +
-                    "Modul subprocess/socket diblokir; jaringan/proses lewat tool Hermes/backend.",
+                "Cukup minta di chat — Hermes menjalankan Python tertanam " +
+                    "di sandbox lewat tool python_run + izin kamu. " +
+                    "Editor di sini hanya untuk cek cepat.",
                 style = MaterialTheme.typography.bodySmall
             )
             Row(Modifier.fillMaxWidth()) {
@@ -77,7 +78,7 @@ fun PythonSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             OutlinedTextField(
                 value = code, onValueChange = { code = it },
                 label = { Text("Kode Python") },
-                modifier = Modifier.fillMaxWidth().height(150.dp)
+                modifier = Modifier.fillMaxWidth().height(90.dp)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
@@ -186,10 +187,10 @@ fun BrowserSection(vm: AgentHubViewModel, note: (String) -> Unit) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Browser Hermes", style = MaterialTheme.typography.titleMedium)
+            Text("Browser — Playwright MCP", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Browser visual di dalam aplikasi. Playwright tidak " +
-                    "tertanam Android — automation berat lewat backend bridge.",
+                "Automation resmi Playwright MCP lewat backend bridge; " +
+                    "browser visual ini untuk lihat halaman. Form tetap izin kamu.",
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedTextField(

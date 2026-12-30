@@ -18,24 +18,24 @@ import androidx.compose.ui.unit.dp
 // Light: Surface #F2F2F7, kartu #FFFFFF, teks #000000, sisanya menyesuaikan.
 
 // ---- Dark (default) ----
-val AppSurfaceDark = Color(0xFF000000)
-val AppCardDark = Color(0xFF1C1C1E)
-val AppHighDark = Color(0xFF2C2C2E)
+val AppSurfaceDark = Color(0xFF070708) // black obsidian
+val AppCardDark = Color(0xFF141416)
+val AppHighDark = Color(0xFF232326)
 val AppTextDark = Color(0xFFFFFFFF)
-val AppTextSecDark = Color(0xFFB0B0B8)
+val AppTextSecDark = Color(0xFFC7C9CE) // chrome
 val AppDividerDark = Color(0x14FFFFFF) // rgba(255,255,255,0.08)
 
 // ---- Light ----
-val AppSurfaceLight = Color(0xFFF2F2F7)
+val AppSurfaceLight = Color(0xFFF7F3EA)
 val AppCardLight = Color(0xFFFFFFFF)
-val AppHighLight = Color(0xFFE5E5EA)
+val AppHighLight = Color(0xFFEDE4D3)
 val AppTextLight = Color(0xFF000000)
 val AppTextSecLight = Color(0xFF55555C)
 val AppDividerLight = Color(0x14000000) // rgba(0,0,0,0.08)
 
 // ---- Aksen (kedua tema) ----
-val AppAccent = Color(0xFF0A84FF) // biru
-val AppGreen = Color(0xFF30D158)  // hijau
+val AppAccent = Color(0xFFD9A441) // gold amber brand
+val AppGreen = Color(0xFFB8BCC4) // chrome silver
 val AppDanger = Color(0xFFFF453A) // merah bahaya
 
 /** Bentuk bubble pesan user (dipulihkan 30 Des 2026). */
@@ -49,7 +49,7 @@ val AssistantBubbleShape = RoundedCornerShape(
 
 val DarkColorScheme = darkColorScheme(
     primary = AppAccent,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFF171106),
     primaryContainer = AppHighDark,
     onPrimaryContainer = AppTextDark,
     secondary = AppGreen,

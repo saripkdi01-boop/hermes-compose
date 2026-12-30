@@ -7,8 +7,32 @@ plugins {
     alias(libs.plugins.hilt)
     id("com.chaquo.python")
 }
+
+import java.util.Base64
+// Brand PNG disimpan sebagai teks base64 (app/brand-assets/**/*.png.b64)
+// agar snapshot repo teks bisa membawanya; task ini decode persis byte
+// aslinya ke generated res sebelum resource diproses.
+val brandResDir = layout.buildDirectory.dir("generated/brandRes")
+val decodeBrandAssets by tasks.registering {
+    val src = layout.projectDirectory.dir("brand-assets")
+    inputs.dir(src)
+    outputs.dir(brandResDir)
+    doLast {
+        val outRoot = brandResDir.get().asFile
+        outRoot.deleteRecursively()
+        src.asFile.walkTopDown().filter { it.name.endsWith(".png.b64") }.forEach { f ->
+            val rel = f.relativeTo(src.asFile).path.removeSuffix(".b64")
+            val out = outRoot.resolve(rel)
+            out.parentFile.mkdirs()
+            out.writeBytes(Base64.getMimeDecoder().decode(f.readText()))
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(decodeBrandAssets) }
+
 android {
     namespace = "id.sukiapps.hermes"
+    sourceSets.getByName("main").res.srcDir(brandResDir)
     compileSdk = 36
     defaultConfig {
         applicationId = "id.sukiapps.hermes"
@@ -16,8 +40,8 @@ android {
         targetSdk = 36
         // Label produk Hermes v8; versionCode harus di atas repo publik
         // main (20.2/code66) agar APK bisa menimpa versi di HP Suki.
-        versionCode = 68
-        versionName = "20.4"
+        versionCode = 69
+        versionName = "20.5"
         // Chaquopy CPython 3.12: hanya ABI 64-bit.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

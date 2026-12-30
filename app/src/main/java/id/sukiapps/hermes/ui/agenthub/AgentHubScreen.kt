@@ -59,15 +59,22 @@ fun AgentHubScreen(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var section by remember { mutableStateOf("Konteks") }
+    var section by remember { mutableStateOf("Konektor") }
     var status by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
     // Anti-sampah (Suki): hanya fitur end-to-end yang langsung
     // terpakai. Draft/pajangan/BELUM/interface-only dihapus dari
     // permukaan; data & domain code lama tidak dihapus.
+    // code69: semua fitur disatukan di Konektor, daftar vertikal ikon.
     val sections = listOf(
-        "Konteks", "Jembatan Zoro", "Python", "Tool/Repo", "Browser", "Upgrade Diri", "Riset Web",
-        "Memory", "Skill", "Pencarian Lokal"
+        "Konektor", "Browser", "Jembatan Zoro", "Python", "Tool/Repo", "Riset Web",
+        "Memory", "Skill", "Pencarian Lokal", "Konteks", "Upgrade Diri"
+    )
+    val icons = mapOf(
+        "Konektor" to "◆", "Browser" to "◎", "Jembatan Zoro" to "⇄",
+        "Python" to "⌘", "Tool/Repo" to "⬡", "Riset Web" to "⌕",
+        "Memory" to "◉", "Skill" to "✦", "Pencarian Lokal" to "⌂",
+        "Konteks" to "☰", "Upgrade Diri" to "↗"
     )
     fun note(s: String) { status = s }
     fun toChat(text: String, label: String) {
@@ -85,7 +92,7 @@ fun AgentHubScreen(
             TextButton(onClick = onBack) { Text("← Kembali") }
             Text("Agent Hub", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.weight(1f))
-            Text("Geser menu →", style = MaterialTheme.typography.labelSmall,
+            Text("Hermes Agent by SukiApps", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
@@ -93,20 +100,25 @@ fun AgentHubScreen(
                 "selalu lewat izin kamu; secret hanya di KeyVault.",
             style = MaterialTheme.typography.bodySmall
         )
-        OutlinedButton(
-            onClick = { section = "Jembatan Zoro" },
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-        ) { Text("Jembatan Zoro — kirim pesan/tugas via Termux") }
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            sections.forEach { s ->
-                FilterChip(
-                    selected = section == s, onClick = { section = s },
-                    label = { Text(s) }
-                )
+        if (section == "Konektor") {
+            Text("Konektor — Satu Komando, Semua Beres",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary)
+            sections.drop(1).forEach { s ->
+                Card(onClick = { section = s }, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(icons[s] ?: "•", style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Text(s, Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge)
+                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
+        } else {
+            TextButton(onClick = { section = "Konektor" }) { Text("← Konektor") }
         }
         if (status.isNotBlank()) {
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -129,6 +141,7 @@ fun AgentHubScreen(
                     "Skill" -> SkillCatalogSection(::note, ::toChat) { refresh++ }
                     "Memory" -> MemorySection(::note) { refresh++ }
                     "Pencarian Lokal" -> LocalSearchSection(::note, ::toChat)
+                    "Konteks" -> ContextSection(vm, ::note)
                     else -> ContextSection(vm, ::note)
                 }
             }
