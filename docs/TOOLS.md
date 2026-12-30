@@ -1,4 +1,6 @@
-# Tools Hermes (v20.1)
+# Tools Hermes (v20.2)
+
+> v20.2 = perbaikan audit v20 atas toolkit agen v20.1 — lihat `docs/AUDIT-v20.md`.
 
 Semua tool ditawarkan ke model di chat lewat function-calling OpenAI
 (`ToolLoop.toolsArray`), kecuali `selfupgrade_*` (hanya Mode Agen).
@@ -22,18 +24,27 @@ Sumber: `app/src/main/java/id/sukiapps/hermes/tool/AgentTools.kt`.
 | `session_search` | `session_search` | `query` (≥ 2 karakter), `limit` (≤ 100) | – (baca) | Query `LIKE` di Room (`HermesDao.searchMessages`), **incognito tidak ikut**; hasil dikelompokkan per chat, cuplikan ±80 karakter |
 | `skills_list` | `skills_list` | – | – | maks 50 skill |
 | `skill_view` | `skill_view` | `name` | – | output ≤ 12.000 karakter |
-| `skill_manage` | `skill_manage` | `action`: create / edit / rename / delete, `name`, `new_name`, `description`, `content` | MEDIUM | `filesDir/agent/skills/<nama>.md` (front-matter `name`/`description`), nama `[a-z0-9-]{1,40}`, ≤ 12 KB, ≤ 50 skill, tulis atomik |
-| `execute_code` | `execute_code` | `code` (≤ 20.000 karakter) | **HIGH** (selalu popup, tampilkan kode) | Python 3.11 stdlib via Chaquopy, timeout 30 dtk, output ≤ 20.000 karakter. Tidak bisa memanggil tool lain (desktop bisa lewat RPC) |
+| `skill_manage` | `skill_manage` | `action`: create / edit / rename / delete, `name`, `new_name`, `description`, `content` | MEDIUM; kartu izin menampilkan **isi skill lengkap** | `filesDir/agent/skills/<nama>.md` (front-matter `name`/`description`), nama `[a-z0-9-]{1,40}`, ≤ 12 KB, ≤ 50 skill, tulis atomik. Deskripsi dinormalkan satu baris |
+| `execute_code` | `execute_code` | `code` (≤ 20.000 karakter) | **HIGH** (selalu popup, kode ditampilkan **lengkap** + dapat digulir) | Python 3.11 stdlib via Chaquopy, timeout **28 dtk ditegakkan di Python** (+ batas Kotlin 30 dtk), output ≤ 20.000 karakter. Tidak bisa memanggil tool lain (desktop bisa lewat RPC) |
 | `cronjob` | `cronjob` | `action`: create (`name`, `prompt`, `schedule`) / list / pause / resume / remove / run (`id`) | **HIGH** saat create; MEDIUM run; LOW pause/resume/remove | WorkManager (butuh jaringan); jadwal: `setiap 30 menit` (min 15), `setiap 2 jam`, `setiap hari 07:30`, `sekali 2026-11-28 09:00`; maks 20 tugas; `filesDir/agent/cron_jobs.json`; hasil → chat "⏰ nama" + notifikasi |
 | `delegate_task` | `delegate_task` | `goal` + `context`, atau `tasks: [{goal, context}]` (1–3) | LOW | sub-agen **tanpa tool**, paralel, timeout 90 dtk masing-masing, ±700 token per sub-agen |
 
 Catatan keamanan:
 - `execute_code` berjalan **di dalam proses aplikasi**. Kode bisa membaca file
-  aplikasi dan memakai internet. Karena itu izinnya HIGH dan kodenya
-  ditampilkan di kartu izin.
+  aplikasi dan memakai internet — termasuk memanggil kelas Java aplikasi lewat
+  jembatan Chaquopy (`from java import …`), sehingga secara teknis `KeyVault`
+  juga terjangkau dari kode yang disetujui. Karena itu izinnya HIGH, kodenya
+  ditampilkan **lengkap** di kartu izin (dapat digulir), dan tidak bisa
+  di-"ingat". Jangan setujui kode yang tidak kamu pahami.
+- Timeout `execute_code`: 28 dtk ditegakkan di Python (`sys.settrace`, kode
+  CPU-bound ±3× lebih lambat) + 30 dtk di Kotlin. Panggilan C yang memblokir
+  lama (mis. `time.sleep(600)`) dan kode yang mematikan tracing sendiri masih
+  lolos dari batas Python — hanya ditinggalkan sisi Kotlin.
 - `cronjob` dan `delegate_task` memanggil `POST {base}/chat/completions`
   (non-streaming) dengan model & base URL dari Pengaturan. API key hanya
   dikirim ke host base URL (`AuthScope`). Keduanya memakai kuota API user.
+  Jadwal `cronjob` memakai WorkManager sehingga bisa tertunda saat HP hemat
+  baterai (bukan alarm tepat).
 - Skill & tugas terjadwal **tidak** masuk Room (skema kontrak tetap v6) dan
   **tidak** ikut backup ZIP.
 - Indeks skill (`- nama: deskripsi`, maks 20) dirakit ke system prompt

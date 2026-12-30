@@ -3,6 +3,37 @@
 Format: versi aplikasi (`versionName` / `versionCode`). Perubahan perilaku
 yang terlihat user ditandai **[perilaku]**.
 
+## 20.2 (66) — audit v20 (v20.0–v20.1)
+
+Audit menyeluruh atas gaya Muse (v20.0) dan toolkit agen (v20.1). Laporan
+lengkap: `docs/AUDIT-v20.md`. Tidak ditemukan P0 baru.
+
+### Keamanan & izin
+- **[perilaku]** Kartu izin kini menampilkan **isi lengkap** aksi (kode Python,
+  prompt tugas terjadwal, isi skill, goal sub-agen) dan **dapat digulir**.
+  Sebelumnya teks dipotong 600/300 karakter dan `skill_manage` tidak
+  menampilkan isi sama sekali — bagian berbahaya bisa "tersembunyi" di ekor.
+- `execute_code`: timeout kini **ditegakkan di dalam Python** (watchdog
+  `sys.settrace`, 28 dtk; batas Kotlin 30 dtk tetap ada). Sebelumnya
+  `while True: pass` menahan thread & GIL interpreter selamanya sehingga semua
+  tool Python berikutnya macet. Catatan jujur: kode CPU-bound ±3× lebih lambat
+  di bawah tracing; panggilan C yang memblokir lama tetap hanya ditinggalkan
+  sisi Kotlin.
+
+### Bug
+- `cronjob`: lock penyimpanan kini **global** (dulu `@Synchronized` per-instance
+  sehingga worker & tool bisa saling menimpa / menghapus tugas); satu entri
+  rusak di `cron_jobs.json` tidak lagi menghapus seluruh daftar; tugas "sekali"
+  yang gagal ditandai dijeda; deskripsi tool menyebut WorkManager bisa tertunda.
+- `skill_manage`: deskripsi multi-baris dinormalkan jadi satu baris agar
+  front-matter tetap utuh.
+- Mode Agen: `PlanValidator` mengenali argumen wajib tool v20.1; system prompt
+  `AppCapabilities` menyebut 8 tool baru (sinkron dengan `toolsArray`).
+
+### Test
+- Tambahan di `AgentToolsTest`, `CronJobsTest`, `SkillStoreTest`,
+  `UnifiedAgentTest`; watchdog Python diuji terpisah dengan harness Python.
+
 ## 20.1 (65) — toolkit agen ala Hermes Agent desktop
 
 Padanan tool inti [Hermes Agent](https://hermes-agent.nousresearch.com/) (Nous

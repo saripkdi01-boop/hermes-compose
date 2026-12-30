@@ -114,7 +114,15 @@ class CronJobWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             Result.success()
         } catch (e: Exception) {
             val msg = (e.message ?: e.javaClass.simpleName).take(160)
-            runCatching { store.update(id) { it.copy(lastRunAt = now, lastStatus = "gagal: $msg") } }
+            runCatching {
+                // v20.2 (audit v20, P2): tugas "sekali" yang gagal tidak akan
+                // pernah dijadwalkan lagi (OneTimeWork sudah terpakai). Tandai
+                // dijeda agar daftar tidak menampilkannya seolah masih aktif.
+                val once = runCatching { CronSpec.parse(job.schedule) }.getOrNull() is CronSpec.Once
+                store.update(id) {
+                    it.copy(lastRunAt = now, lastStatus = "gagal: $msg", paused = it.paused || once)
+                }
+            }
             ExecutionLog.log("error", "cronjob ${job.name}", msg, "fail")
             if (prefs.notifEnabled) deps.execNotifier().notifyError("⏰ ${job.name} gagal", msg)
             Result.success()

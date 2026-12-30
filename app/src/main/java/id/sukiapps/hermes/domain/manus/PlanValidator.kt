@@ -66,6 +66,15 @@ object PlanValidator {
         "supabase_query" to listOf("table"),
         "vercel_deployments" to listOf("project_id"),
         "memory_save" to listOf("text"),
+        // v20.2 (audit v20, P2): toolkit agen v20.1 — argumen wajib yang
+        // benar-benar dipakai execute() (delegate_task sengaja tidak masuk:
+        // sah dipanggil dengan `goal` ATAU `tasks`).
+        "todo" to listOf("action"),
+        "session_search" to listOf("query"),
+        "skill_view" to listOf("name"),
+        "skill_manage" to listOf("name"),
+        "execute_code" to listOf("code"),
+        "cronjob" to listOf("action"),
         "selfupgrade_write_file" to listOf("branch", "path", "content"),
         "selfupgrade_pr" to listOf("branch"),
         "selfupgrade_ci" to listOf("pr"),
@@ -79,7 +88,10 @@ object PlanValidator {
     fun knownTools(): Set<String> = REQUIRED_ARGS.keys +
         setOf(
             "github_repos", "vercel_projects", "system_info",
-            "memory_list", "selfupgrade_branch", "time_now"
+            "memory_list", "selfupgrade_branch", "time_now",
+            // v20.2 (audit v20): toolkit agen v20.1 — tool tanpa argumen
+            // wajib atau yang bentuk argumennya bercabang (delegate_task).
+            "skills_list", "delegate_task"
         )
 
     fun validate(raw: List<RawStep>, allowedTools: Set<String>): ValidatedPlan {

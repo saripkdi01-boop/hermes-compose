@@ -48,4 +48,15 @@ class SkillStoreTest {
         val s = SkillStore.parse("n", "hanya isi")
         assertEquals("", s.description); assertEquals("hanya isi", s.body)
     }
+
+    /** Audit v20: deskripsi multi-baris dinormalkan agar front-matter utuh. */
+    @Test fun description_multiline_normalized() {
+        val s = store()
+        s.create("m", "baris satu\nbaris dua", "isi")
+        val read = s.get("m")!!
+        assertEquals("baris satu baris dua", read.description)
+        assertEquals("isi", read.body)
+        s.edit("m", "baru\nsekali", null)
+        assertEquals("baru sekali", s.get("m")!!.description)
+    }
 }

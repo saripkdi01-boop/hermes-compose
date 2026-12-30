@@ -120,50 +120,76 @@ class CronJobStore(private val file: File) {
     companion object {
         const val MAX_JOBS = 20
         const val MAX_PROMPT = 2_000
+
+        /**
+         * v20.2 (audit v20, P1): lock GLOBAL. `@Synchronized` per-instance
+         * tidak melindungi apa pun karena [forApp] membuat instance baru di
+         * tiap panggilan — CronJobTool (chat) dan CronJobWorker (latar) bisa
+         * read-modify-write bersamaan dengan file .tmp yang sama → JSON rusak
+         * atau tugas hilang.
+         */
+        private val LOCK = Any()
+
         fun forApp(filesDir: File) = CronJobStore(File(filesDir, "agent/cron_jobs.json"))
     }
 
-    @Synchronized
-    fun all(): List<CronJob> = runCatching {
+    fun all(): List<CronJob> = synchronized(LOCK) { readAll() }
+
+    /**
+     * v20.2 (audit v20, P2): satu entri rusak tidak lagi menghapus seluruh
+     * daftar. Dulu `getJSONObject`/`getString("id")` melempar → runCatching
+     * mengembalikan daftar kosong → `add` berikutnya menimpa file dan semua
+     * tugas hilang permanen.
+     */
+    private fun readAll(): List<CronJob> {
         if (!file.isFile) return emptyList()
-        val arr = JSONArray(file.readText())
-        (0 until arr.length()).map { CronJob.fromJson(arr.getJSONObject(it)) }
-    }.getOrDefault(emptyList())
+        val arr = runCatching { JSONArray(file.readText()) }.getOrNull() ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            if (!o.has("id")) return@mapNotNull null
+            // Job yang sah selalu punya jadwal — tanpa itu ia tak bisa
+            // dijadwalkan ulang (CronSpec.parse akan melempar) dan dianggap
+            // entri rusak.
+            runCatching { CronJob.fromJson(o) }.getOrNull()
+                ?.takeIf { it.id.isNotBlank() && it.schedule.isNotBlank() }
+        }
+    }
 
     fun get(id: String): CronJob? = all().firstOrNull { it.id == id }
 
-    @Synchronized
-    fun add(name: String, prompt: String, schedule: String, now: Long): CronJob {
-        val jobs = all()
-        require(jobs.size < MAX_JOBS) { "batas $MAX_JOBS tugas terjadwal tercapai" }
-        require(prompt.isNotBlank()) { "prompt tugas kosong" }
-        val job = CronJob(
-            id = UUID.randomUUID().toString().take(8),
-            name = name.trim().ifBlank { prompt.trim().take(40) }.take(60),
-            prompt = prompt.trim().take(MAX_PROMPT),
-            schedule = schedule,
-            createdAt = now
-        )
-        save(jobs + job)
-        return job
-    }
+    fun add(name: String, prompt: String, schedule: String, now: Long): CronJob =
+        synchronized(LOCK) {
+            val jobs = readAll()
+            require(jobs.size < MAX_JOBS) { "batas $MAX_JOBS tugas terjadwal tercapai" }
+            require(prompt.isNotBlank()) { "prompt tugas kosong" }
+            val job = CronJob(
+                id = UUID.randomUUID().toString().take(8),
+                name = name.trim().ifBlank { prompt.trim().take(40) }.take(60),
+                prompt = prompt.trim().take(MAX_PROMPT),
+                schedule = schedule,
+                createdAt = now
+            )
+            save(jobs + job)
+            job
+        }
 
-    @Synchronized
-    fun update(id: String, f: (CronJob) -> CronJob): CronJob {
-        val jobs = all()
+    fun update(id: String, f: (CronJob) -> CronJob): CronJob = synchronized(LOCK) {
+        val jobs = readAll()
         val cur = jobs.firstOrNull { it.id == id } ?: throw IllegalArgumentException("tugas '$id' tidak ada")
         val next = f(cur)
         save(jobs.map { if (it.id == id) next else it })
-        return next
+        next
     }
 
-    @Synchronized
     fun remove(id: String) {
-        val jobs = all()
-        require(jobs.any { it.id == id }) { "tugas '$id' tidak ada" }
-        save(jobs.filterNot { it.id == id })
+        synchronized(LOCK) {
+            val jobs = readAll()
+            require(jobs.any { it.id == id }) { "tugas '$id' tidak ada" }
+            save(jobs.filterNot { it.id == id })
+        }
     }
 
+    /** Dipanggil hanya dari dalam synchronized(LOCK). */
     private fun save(jobs: List<CronJob>) {
         file.parentFile?.mkdirs()
         val arr = JSONArray().apply { jobs.forEach { put(it.toJson()) } }

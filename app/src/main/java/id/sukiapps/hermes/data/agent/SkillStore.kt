@@ -44,7 +44,15 @@ class SkillStore(private val dir: File) {
         }
 
         fun format(s: Skill): String =
-            "---\nname: ${s.name}\ndescription: ${s.description}\n---\n${s.body.trim()}\n"
+            "---\nname: ${s.name}\ndescription: ${cleanDesc(s.description)}\n---\n${s.body.trim()}\n"
+
+        /**
+         * v20.2 (audit v20, P2): deskripsi satu baris. Deskripsi multi-baris
+         * merusak front-matter — parse() hanya membaca baris pertama dan baris
+         * sisanya masuk ke blok front matter.
+         */
+        fun cleanDesc(d: String): String =
+            d.replace(Regex("\\s+"), " ").trim().take(MAX_DESC)
     }
 
     private fun file(name: String) = File(dir, "$name.md")
@@ -67,14 +75,14 @@ class SkillStore(private val dir: File) {
         checkName(name)
         require(!file(name).exists()) { "skill '$name' sudah ada — pakai action edit" }
         require(list().size < MAX_SKILLS) { "batas $MAX_SKILLS skill tercapai" }
-        return write(Skill(name, description.trim().take(MAX_DESC), body))
+        return write(Skill(name, cleanDesc(description), body))
     }
 
     fun edit(name: String, description: String?, body: String?): Skill {
         val cur = get(name) ?: throw IllegalArgumentException("skill '$name' tidak ada")
         return write(
             cur.copy(
-                description = description?.trim()?.take(MAX_DESC) ?: cur.description,
+                description = description?.let { cleanDesc(it) } ?: cur.description,
                 body = body ?: cur.body
             )
         )
