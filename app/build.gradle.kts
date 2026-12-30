@@ -9,11 +9,11 @@ plugins {
 }
 android {
     namespace = "id.sukiapps.hermes"
-    compileSdk = 36
+    compileSdk = 35
     defaultConfig {
         applicationId = "id.sukiapps.hermes"
         minSdk = 30
-        targetSdk = 36
+        targetSdk = 35
         // Label produk Hermes v8; versionCode harus di atas repo publik
         // main (20.2/code66) agar APK bisa menimpa versi di HP Suki.
         versionCode = 68
