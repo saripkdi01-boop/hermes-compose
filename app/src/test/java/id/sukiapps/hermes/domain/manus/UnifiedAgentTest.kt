@@ -297,6 +297,28 @@ class UnifiedAgentTest {
     }
 
     @Test
+    fun planV20_toolAgenDikenalDanArgumenWajibDijaga() {
+        // Audit v20: tool v20.1 tidak boleh dibuang validator, tetapi langkah
+        // tanpa argumen wajibnya (mis. execute_code tanpa `code`) harus ditolak.
+        val known = PlanValidator.knownTools()
+        for (t in listOf("todo", "session_search", "skills_list", "skill_view", "skill_manage", "execute_code", "cronjob", "delegate_task")) {
+            assertTrue("$t dikenal", t in known)
+        }
+        val raw = listOf(
+            RawStep("Kode tanpa isi", "execute_code", emptyMap()),
+            RawStep("Kode valid", "execute_code", mapOf("code" to "print(1)")),
+            RawStep("Cari riwayat", "session_search", mapOf("query" to "rilis")),
+            RawStep("Cari tanpa kata", "session_search", emptyMap()),
+            RawStep("Daftar skill", "skills_list")
+        )
+        val out = PlanValidator.validate(raw, known)
+        assertEquals(listOf("execute_code", "session_search", "skills_list"), out.steps.map { it.toolName })
+        assertEquals(2, out.dropped.size)
+        assertTrue(out.dropped.any { it.contains("execute_code") && it.contains("code") })
+        assertTrue(out.dropped.any { it.contains("session_search") && it.contains("query") })
+    }
+
+    @Test
     fun replacePlan_saatRunning_diabaikan() {
         var state = ManusUiState.empty()
         state = ManusReducer.reduce(state, submit(listOf("satu")), clock)

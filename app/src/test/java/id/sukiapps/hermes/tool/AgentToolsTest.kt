@@ -82,4 +82,23 @@ class AgentToolsTest {
         assertNull(SimpleCompletion.parse("""{"choices":[{"message":{"content":"null"}}]}"""))
         assertNull(SimpleCompletion.parse("bukan json"))
     }
+
+    /** Audit v20 P1: kartu izin memuat isi LENGKAP — tidak ada ekor tersembunyi. */
+    @Test fun consentTexts_showFullPayload() {
+        val code = "print('awal')\n" + "x = 1\n".repeat(400) + "print('EKOR-RAHASIA')"
+        val py = ConsentText.python(code)
+        assertTrue(py.contains(code))
+        assertTrue(py.contains("${code.length} karakter"))
+
+        val prompt = "a".repeat(1_500) + " EKOR-PROMPT"
+        val cron = ConsentText.cronCreate("Nama", prompt, "setiap 30 menit")
+        assertTrue(cron.contains(prompt))
+        assertTrue(cron.contains("setiap 30 menit"))
+
+        val body = "Langkah panjang\n" + "isi\n".repeat(300) + "EKOR-SKILL"
+        val skill = ConsentText.skill("create", "rilis", "deskripsi", body, hasContent = true)
+        assertTrue(skill.contains(body))
+        assertTrue(skill.contains("deskripsi"))
+        assertFalse(ConsentText.skill("delete", "rilis", "", null, hasContent = false).contains("Isi skill"))
+    }
 }

@@ -58,4 +58,32 @@ class CronJobsTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun store_emptyPrompt_rejected() { CronJobStore(File(tmp.root, "c.json")).add("x", "  ", "setiap 1 jam", 0) }
+
+    /** Audit v20: satu entri rusak tidak menghapus tugas lain. */
+    @Test fun corruptEntry_doesNotWipeValidJobs() {
+        val f = File(tmp.root, "agent/cron_jobs.json")
+        val store = CronJobStore(f)
+        val a = store.add("A", "prompt satu", "setiap 1 jam", 1L)
+        val arr = org.json.JSONArray()
+            .put(org.json.JSONObject().put("name", "tanpa-id"))
+            .put(org.json.JSONObject.NULL)
+            .put(a.toJson())
+            .put(org.json.JSONObject().put("id", "rusak"))
+        f.writeText(arr.toString())
+        val all = CronJobStore(f).all()
+        assertEquals(listOf(a.id), all.map { it.id })
+        assertEquals("prompt satu", all.single().prompt)
+    }
+
+    /** Audit v20: instance CronJobStore baru per panggilan tidak boleh kehilangan update. */
+    @Test fun concurrentAdds_areNotLost() {
+        val f = File(tmp.root, "agent/concurrent.json")
+        val n = 12
+        val threads = (0 until n).map { i ->
+            Thread { CronJobStore(f).add("j$i", "prompt $i", "setiap 1 jam", i.toLong()) }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(n, CronJobStore(f).all().size)
+    }
 }

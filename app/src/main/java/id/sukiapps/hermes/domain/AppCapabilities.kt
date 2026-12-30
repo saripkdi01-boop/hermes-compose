@@ -42,6 +42,12 @@ object AppCapabilities {
         |- supabase_query, vercel_projects, vercel_deployments: baca data
         |  Supabase & Vercel user (read-only).
         |- memory_save, memory_list: simpan/baca ingatan jangka panjangmu.
+        |- todo: kelola daftar tugas user (todo.md) — list, add, done/undo, remove.
+        |- session_search: cari kata/frasa di riwayat chat lama (tanpa incognito).
+        |- skills_list, skill_view, skill_manage: lihat dan simpan skill tersimpan.
+        |- execute_code: jalankan Python 3.11 di HP (selalu minta izin TINGGI).
+        |- cronjob: tugas terjadwal (WorkManager) — hasil masuk chat + notifikasi.
+        |- delegate_task: 1–3 sub-agen paralel tanpa tool (memakai kuota API).
         |- calc, time_now, code_search, system_info, net_scan, conn_health:
         |  kalkulator, waktu sekarang, cari kode, info perangkat, cek jaringan.
         |

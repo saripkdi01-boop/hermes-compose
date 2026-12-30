@@ -51,6 +51,37 @@ private fun notReady(id: String) = ToolResult("Error: $id belum siap (konteks ap
 
 private const val MAX_OUT = 12_000
 
+/**
+ * v20.2 (audit v20, P1): teks kartu izin untuk tool v20.1. ISI LENGKAP tanpa
+ * potongan — dulu execute_code hanya menampilkan 600 dari 20.000 karakter,
+ * cronjob 300 dari 2.000, dan skill_manage tidak menampilkan isi sama sekali,
+ * sehingga bagian berbahaya bisa "tersembunyi" di ekor yang tidak terlihat
+ * user. Dialog izin kini dapat digulir (PermissionGateDialog).
+ */
+internal object ConsentText {
+    fun python(code: String): String =
+        "Python on-device (berjalan di dalam aplikasi, bisa akses file app & internet) — " +
+            "${code.length} karakter:\n$code"
+
+    fun cronCreate(name: String, prompt: String, schedule: String): String =
+        "Buat tugas terjadwal \"${name.ifBlank { prompt.take(40) }}\" — $schedule.\n" +
+            "Berjalan di latar memakai model & kuota API kamu — ${prompt.length} karakter:\n$prompt"
+
+    fun skill(
+        action: String,
+        name: String,
+        description: String,
+        content: String?,
+        hasContent: Boolean,
+    ): String = buildString {
+        append("Skill $action: $name")
+        if (description.isNotBlank()) append("\n").append(description)
+        if (hasContent && content != null) {
+            append("\n\nIsi skill (${content.length} karakter):\n").append(content)
+        }
+    }
+}
+
 // ───────────────────────────── todo ─────────────────────────────
 
 class TodoTool : HermesTool {
@@ -88,7 +119,7 @@ class TodoTool : HermesTool {
                 else -> return ToolResult("Error: action '$action' tidak dikenal", true)
             }
             val detail = when (action) {
-                "add" -> "Tambah tugas: ${args.optString("text").take(120)}"
+                "add" -> "Tambah tugas: ${args.optString("text").take(TodoMd.MAX_TEXT)}"
                 else -> "$action tugas #$number"
             }
             if (!gate.request("Todo", detail, DangerLevel.LOW)) {
@@ -222,8 +253,13 @@ class SkillManageTool : HermesTool {
         val gate = ctx.gate ?: return notReady(id)
         val action = args.optString("action").trim()
         val name = args.optString("name").trim()
-        val detail = "Skill $action: $name" +
-            (args.optString("description").takeIf { it.isNotBlank() }?.let { "\n$it" } ?: "")
+        val detail = ConsentText.skill(
+            action = action,
+            name = name,
+            description = args.optString("description"),
+            content = args.optString("content"),
+            hasContent = args.has("content"),
+        )
         if (!gate.request("Skill", detail, DangerLevel.MEDIUM)) {
             return ToolResult("Ditolak: user tidak mengizinkan perubahan skill.", true)
         }
@@ -271,9 +307,9 @@ class ExecuteCodeTool : HermesTool {
         if (code.length > 20_000) return ToolResult("Error: kode terlalu panjang (maks 20.000 karakter)", true)
         // HIGH: kode berjalan di dalam proses aplikasi (bisa membaca file
         // aplikasi & memakai internet) — selalu popup, tanpa "ingat".
-        val detail = "Python on-device (berjalan di dalam aplikasi, bisa akses file app & internet):\n" +
-            code.take(600) + if (code.length > 600) "\n…" else ""
-        if (!gate.request("Python", detail, DangerLevel.HIGH)) {
+        // v20.2 (audit v20): kode ditampilkan LENGKAP (bukan 600 karakter
+        // pertama) — dialog dapat digulir.
+        if (!gate.request("Python", ConsentText.python(code), DangerLevel.HIGH)) {
             return ToolResult("Ditolak: user tidak mengizinkan menjalankan kode.", true)
         }
         return when (val r = CatalogToolRunner.runCode(code, app)) {
@@ -299,6 +335,7 @@ class CronJobTool : HermesTool {
         "Jadwalkan prompt agar dijalankan Hermes otomatis di latar; hasil masuk chat \"⏰ nama\" + notifikasi. " +
             "action: create (name, prompt, schedule) | list | pause (id) | resume (id) | remove (id) | run (id). " +
             "schedule: 'setiap 30 menit' (min 15), 'setiap 2 jam', 'setiap hari 07:30', 'sekali 2026-11-28 09:00'. " +
+            "Jadwal memakai WorkManager sehingga bisa tertunda saat HP hemat baterai. " +
             "Memakai model & kuota API user — konfirmasi dulu ke user."
     override val inputSchema = schema(
         JSONObject()
@@ -335,10 +372,10 @@ class CronJobTool : HermesTool {
                     require(prompt.isNotEmpty()) { "prompt wajib diisi" }
                     val name = args.optString("name").trim()
                     // HIGH: tugas berjalan di latar memakai kuota API user.
+                    // v20.2 (audit v20): prompt ditampilkan LENGKAP.
                     val ok = gate.request(
                         "Jadwal",
-                        "Buat tugas terjadwal \"${name.ifBlank { prompt.take(40) }}\" — ${spec.describe()}.\n" +
-                            "Berjalan di latar memakai model & kuota API kamu.\nPrompt: ${prompt.take(300)}",
+                        ConsentText.cronCreate(name, prompt, spec.describe()),
                         DangerLevel.HIGH
                     )
                     if (!ok) return ToolResult("Ditolak: user tidak mengizinkan tugas terjadwal.", true)
@@ -431,8 +468,15 @@ class DelegateTaskTool : HermesTool {
         } catch (e: IllegalArgumentException) {
             return ToolResult("Error: ${e.message}", true)
         }
-        if (!gate.request("Sub-agen", "Jalankan ${tasks.size} sub-agen (memakai kuota API):\n" +
-                tasks.joinToString("\n") { "• ${it.goal.take(100)}" }, DangerLevel.LOW)
+        if (!gate.request(
+                "Sub-agen",
+                "Jalankan ${tasks.size} sub-agen (memakai kuota API):\n" +
+                    tasks.joinToString("\n") { t ->
+                        "• ${t.goal}" +
+                            if (t.context.isNotBlank()) " [konteks ${t.context.length} karakter ikut dikirim]" else ""
+                    },
+                DangerLevel.LOW
+            )
         ) return ToolResult("Ditolak oleh user.", true)
         val deps = agentDeps(app)
         val prefs = deps.appPrefs()
