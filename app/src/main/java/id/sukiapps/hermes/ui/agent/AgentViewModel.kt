@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import id.sukiapps.hermes.data.agent.AgentFiles
+import id.sukiapps.hermes.data.agent.IdentityVersionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,9 @@ data class AgentUiState(
     val memory: String = "",
     val todo: String = "",
     val agents: String = "",
+    // v11 F5: refleksi otomatis + laporan mingguan (kartu Identitas).
+    val insights: String = "",
+    val weekly: String = "",
     val loading: Boolean = true,
     /** rev naik tiap reload — dipakai sebagai remember key di editor. */
     val rev: Int = 0,
@@ -48,7 +52,8 @@ data class TodoItem(
 
 @HiltViewModel
 class AgentViewModel @Inject constructor(
-    @ApplicationContext private val appCtx: Context
+    @ApplicationContext private val appCtx: Context,
+    private val versionStore: IdentityVersionStore
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AgentUiState())
@@ -63,9 +68,13 @@ class AgentViewModel @Inject constructor(
         val memory = AgentFiles.read(appCtx, AgentFiles.MEMORY)
         val todo = AgentFiles.read(appCtx, AgentFiles.TODO)
         val agents = AgentFiles.read(appCtx, AgentFiles.AGENTS)
+        // v11 F5: insights + weekly (file refleksi, best-effort).
+        val insights = AgentFiles.read(appCtx, AgentFiles.INSIGHTS)
+        val weekly = AgentFiles.read(appCtx, AgentFiles.WEEKLY)
         _state.update {
             it.copy(
                 soul = soul, memory = memory, todo = todo, agents = agents,
+                insights = insights, weekly = weekly,
                 loading = false, rev = it.rev + 1,
                 todos = parseTodoItems(todo)
             )
@@ -118,10 +127,12 @@ class AgentViewModel @Inject constructor(
         reload()
     }
 
-    /** Simpan satu file jiwa. */
+    /** Simpan satu file jiwa (dengan backup versi sebelum tulis). */
     fun saveOne(name: String, text: String) = viewModelScope.launch {
         if (name !in AgentFiles.ALL) return@launch
+        versionStore.backupBeforeWrite(name)
         AgentFiles.write(appCtx, name, text)
+        versionStore.recordEdit(name)
         if (name == AgentFiles.TODO) {
             _state.update { it.copy(todos = parseTodoItems(text)) }
         }
@@ -130,10 +141,15 @@ class AgentViewModel @Inject constructor(
 
     fun saveAll(soul: String, memory: String, todo: String, agents: String) =
         viewModelScope.launch {
-            AgentFiles.write(appCtx, AgentFiles.SOUL, soul)
-            AgentFiles.write(appCtx, AgentFiles.MEMORY, memory)
-            AgentFiles.write(appCtx, AgentFiles.TODO, todo)
-            AgentFiles.write(appCtx, AgentFiles.AGENTS, agents)
+            val pairs = listOf(
+                AgentFiles.SOUL to soul,
+                AgentFiles.MEMORY to memory,
+                AgentFiles.TODO to todo,
+                AgentFiles.AGENTS to agents
+            )
+            pairs.forEach { (name, _) -> versionStore.backupBeforeWrite(name) }
+            pairs.forEach { (name, text) -> AgentFiles.write(appCtx, name, text) }
+            pairs.forEach { (name, _) -> versionStore.recordEdit(name) }
             _state.update {
                 it.copy(snack = "Jiwa tersimpan.", todos = parseTodoItems(todo))
             }

@@ -6,6 +6,7 @@ import id.sukiapps.hermes.data.audit.AuditLog
 import id.sukiapps.hermes.data.local.AppPrefs
 import id.sukiapps.hermes.data.remote.ChatCompletionResponse
 import id.sukiapps.hermes.domain.ChatMessage
+import id.sukiapps.hermes.util.ReflectionHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -33,7 +34,9 @@ class MemoryWriter @Inject constructor(
     @ApplicationContext private val ctx: Context,
     private val client: OkHttpClient, // AuthInterceptor sudah pasang Bearer
     private val prefs: AppPrefs,
-    private val audit: AuditLog // LOW: tulis ingatan dicatat diam-diam
+    private val audit: AuditLog, // LOW: tulis ingatan dicatat diam-diam
+    // v10: jejak aktivitas (tab ① Layar Agen).
+    private val activity: ActivityLogger
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
@@ -60,6 +63,27 @@ class MemoryWriter @Inject constructor(
                     granted = true,
                     via = "auto"
                 )
+                // v10: jejak aktivitas (best-effort).
+                try {
+                    activity.log(
+                        title = "Ingatan diperbarui",
+                        snippet = "${fresh.size} fakta baru ke memory.md",
+                        icon = "memory"
+                    )
+                } catch (e: Exception) {
+                    // Gagal diam-diam.
+                }
+                // v11 F5: reflection loop — SETELAH fakta tersimpan, tulis
+                // 1-2 baris insight (pola perilaku / ide tertunda / hipotesis
+                // bisnis) ke insights.md. Best-effort, gagal diam-diam.
+                try {
+                    val insight = extractReflection(model, messages)
+                    if (!insight.isNullOrBlank()) {
+                        ReflectionHelper.appendInsight(ctx, insight)
+                    }
+                } catch (e: Exception) {
+                    // Gagal diam-diam: refleksi tidak sepenting chat.
+                }
             } catch (e: Exception) {
                 // Gagal diam-diam: ingatan tidak sepenting chat yang sedang jalan.
             }
@@ -115,6 +139,64 @@ class MemoryWriter @Inject constructor(
     }
 
     /**
+     * v11 F5: satu panggilan LLM murah untuk refleksi — pola perilaku user,
+     * ide tertunda, atau hipotesis bisnis dari transkrip yang sama.
+     * Maks 2 baris pendek; null bila tidak ada / gagal (best-effort).
+     */
+    private fun extractReflection(
+        model: String,
+        messages: List<ChatMessage>
+    ): String? {
+        val transcript = messages.takeLast(10)
+            .joinToString("\n") { "${it.role}: ${it.content.take(500)}" }
+        val body = buildJsonObject {
+            put("model", model)
+            put("stream", false)
+            put("max_tokens", 120)
+            put(
+                "messages", buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put("role", "system")
+                            put("content", REFLECT_PROMPT)
+                        }
+                    )
+                    add(
+                        buildJsonObject {
+                            put("role", "user")
+                            put("content", transcript)
+                        }
+                    )
+                }
+            )
+        }.toString()
+        val req = Request.Builder()
+            .url(prefs.baseUrl.trimEnd('/') + "/chat/completions")
+            .post(body.toRequestBody(mediaType))
+            .build()
+        return try {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val text = resp.body?.string() ?: return null
+                val content = runCatching {
+                    json.decodeFromString<ChatCompletionResponse>(text)
+                        .choices.firstOrNull()?.message?.content.orEmpty()
+                }.getOrDefault("")
+                if (content.contains("TIDAK ADA", ignoreCase = true)) return null
+                content.lineSequence()
+                    .map { it.trim().removePrefix("-").removePrefix("*").trim() }
+                    .map { it.replaceFirst(Regex("^\\d+[.)]\\s*"), "") }
+                    .filter { it.length >= 8 }
+                    .take(2)
+                    .joinToString("\n")
+                    .ifBlank { null }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
      * Fakta dianggap duplikat bila 3 kata kuncinya (≥4 huruf) semuanya
      * sudah muncul di memory.md — jangan menumpuk fakta yang sama.
      */
@@ -135,5 +217,13 @@ class MemoryWriter @Inject constructor(
                 "user (preferensi, keputusan, konteks penting). Abaikan basa-basi dan " +
                 "hal sekali pakai. Jawab hanya sebagai daftar bullet, satu fakta per " +
                 "baris, tanpa nomor. Jika tidak ada fakta durable, jawab persis: TIDAK ADA"
+
+        /** v11 F5: prompt refleksi — pola, ide tertunda, hipotesis bisnis. */
+        private const val REFLECT_PROMPT =
+            "Dari percakapan berikut, tulis MAKSIMAL 2 baris refleksi singkat " +
+                "(satu baris = satu bullet tanpa nomor): pola perilaku user yang " +
+                "terlihat, ide yang disebut tapi belum dieksekusi, atau hipotesis " +
+                "peluang bisnis. Konkret dan spesifik, bukan nasihat umum. " +
+                "Jika tidak ada yang layak dicatat, jawab persis: TIDAK ADA"
     }
 }

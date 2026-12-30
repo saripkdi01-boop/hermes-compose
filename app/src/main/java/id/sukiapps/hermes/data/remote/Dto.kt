@@ -23,7 +23,22 @@ data class ChatChunk(
         @Serializable
         data class Delta(
             val role: String? = null,
-            val content: String? = null
+            val content: String? = null,
+            // Upgrade 30 Des 2026: potongan tool_calls streaming.
+            val tool_calls: List<ToolCallDelta> = emptyList()
+        )
+
+        @Serializable
+        data class ToolCallDelta(
+            val index: Int = 0,
+            val id: String? = null,
+            val function: FunctionDelta? = null
+        )
+
+        @Serializable
+        data class FunctionDelta(
+            val name: String? = null,
+            val arguments: String? = null
         )
     }
 }

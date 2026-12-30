@@ -11,7 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +58,22 @@ private val PAGES = listOf(
         1
     ),
     Page(
+        "Provider Jerouter, key milikmu",
+        "Hermes memakai Jerouter (OpenAI-compatible) sebagai provider " +
+            "utama. Tempel API key milikmu di layar berikutnya — " +
+            "tersimpan terenkripsi di KeyVault HP ini, tidak pernah " +
+            "dikirim ke developer.",
+        1
+    ),
+    Page(
+        "Search lokal SearXNG (opsional)",
+        "Pencarian bersitasi memakai SearXNG di Termux HP ini " +
+            "(127.0.0.1:8888). Nyalakan dari Agent Hub → Berikutnya; " +
+            "bila mati, Hermes jujur memberi tahu, tidak pindah " +
+            "provider diam-diam.",
+        2
+    ),
+    Page(
         "Lampiran cerdas",
         "Kirim foto, dokumen, bahkan file APK — Hermes membacanya " +
             "dan menjelaskannya untukmu.",
@@ -59,7 +81,7 @@ private val PAGES = listOf(
     )
 )
 
-/** Onboarding 3 halaman: HorizontalPager + dots + ilustrasi vektor Canvas. */
+/** Onboarding halaman pertama kali: HorizontalPager + dots + ilustrasi vektor Canvas. */
 @Composable
 fun OnboardingScreen(
     onDone: () -> Unit
@@ -70,13 +92,17 @@ fun OnboardingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .windowInsetsPadding(
+                WindowInsets.statusBars.union(WindowInsets.displayCutout))
+            .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(24.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            TextButton(onClick = onDone) { Text("Lewati") }
+            TextButton(onClick = onDone,
+                modifier = Modifier.height(48.dp)) { Text("Lewati") }
         }
         HorizontalPager(
             state = pagerState,
@@ -134,7 +160,7 @@ fun OnboardingScreen(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Text(
                 if (pagerState.currentPage == PAGES.size - 1) "Mulai"

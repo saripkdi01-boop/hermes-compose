@@ -33,12 +33,14 @@ public class ApkShareProvider extends ContentProvider {
     private static final int CODE_APK = 1;
     private static final int CODE_ZIP = 2; // v6.0: file backup ZIP
     private static final int CODE_CAM = 3; // v7.0: foto hasil kamera (tulis)
+    private static final int CODE_DOC = 4; // v10: artefak/media tab Apps
     private static final UriMatcher MATCHER = new UriMatcher(UriMatcher.NO_MATCH);
 
     static {
         MATCHER.addURI(AUTHORITY, "apk/*", CODE_APK);
         MATCHER.addURI(AUTHORITY, "zip/*", CODE_ZIP);
         MATCHER.addURI(AUTHORITY, "cam/*", CODE_CAM);
+        MATCHER.addURI(AUTHORITY, "doc/*", CODE_DOC);
     }
 
     /** Bangun content:// URI untuk satu file APK di shared_apks/. */
@@ -82,6 +84,26 @@ public class ApkShareProvider extends ContentProvider {
         return d;
     }
 
+    /**
+     * v10: URI untuk satu file artefak/media di getFilesDir()/artifacts/.
+     * Dipakai tab Apps untuk Buka/Bagikan (read-only, grant per-intent).
+     */
+    public static Uri docUriFor(android.content.Context ctx, File docFile) {
+        return new Uri.Builder()
+                .scheme("content")
+                .authority(AUTHORITY)
+                .appendPath("doc")
+                .appendPath(docFile.getName())
+                .build();
+    }
+
+    /** Direktori artefak/media tab Apps (penyimpanan privat). */
+    public static File artifactsDir(android.content.Context ctx) {
+        File d = new File(ctx.getFilesDir(), "artifacts");
+        try { d.mkdirs(); } catch (Exception ignored) {}
+        return d;
+    }
+
     @Override
     public boolean onCreate() {
         return true;
@@ -101,14 +123,17 @@ public class ApkShareProvider extends ContentProvider {
         try {
             boolean isZip = kind == 2;
             boolean isCam = kind == 3;
-            String ext = isZip ? ".zip" : (isCam ? ".jpg" : ".apk");
+            boolean isDoc = kind == 4;
+            // doc: ekstensi apa pun diizinkan (artefak/media), traversal tetap ditolak.
+            String ext = isZip ? ".zip" : (isCam ? ".jpg" : (isDoc ? null : ".apk"));
             if (name == null || name.isEmpty()
-                    || !name.toLowerCase().endsWith(ext)
+                    || (ext != null && !name.toLowerCase().endsWith(ext))
                     || name.contains("/") || name.contains("\\")) {
                 throw new FileNotFoundException("nama tidak valid");
             }
             File dir = isZip ? ChatStore.backupsDir(getContext())
                     : isCam ? cameraDir(getContext())
+                    : isDoc ? artifactsDir(getContext())
                     : ChatStore.sharedApksDir(getContext());
             File f = new File(dir, name);
             String canonDir = dir.getCanonicalPath() + File.separator;
@@ -131,7 +156,7 @@ public class ApkShareProvider extends ContentProvider {
     public ParcelFileDescriptor openFile(Uri uri, String mode)
             throws FileNotFoundException {
         int code = MATCHER.match(uri);
-        if (code != CODE_APK && code != CODE_ZIP && code != CODE_CAM)
+        if (code != CODE_APK && code != CODE_ZIP && code != CODE_CAM && code != CODE_DOC)
             throw new FileNotFoundException("uri salah");
         boolean wantWrite = mode != null && mode.contains("w");
         if (wantWrite && code != CODE_CAM)
@@ -151,6 +176,14 @@ public class ApkShareProvider extends ContentProvider {
         if (code == CODE_APK) return "application/vnd.android.package-archive";
         if (code == CODE_ZIP) return "application/zip";
         if (code == CODE_CAM) return "image/jpeg";
+        if (code == CODE_DOC) {
+            String n = uri.getLastPathSegment();
+            String e = (n != null && n.contains("."))
+                    ? n.substring(n.lastIndexOf('.') + 1).toLowerCase() : "";
+            String m = android.webkit.MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(e);
+            return m != null ? m : "application/octet-stream";
+        }
         return null;
     }
 
@@ -158,7 +191,7 @@ public class ApkShareProvider extends ContentProvider {
     public Cursor query(Uri uri, String[] projection, String selection,
                         String[] selectionArgs, String sortOrder) {
         int code = MATCHER.match(uri);
-        if (code != CODE_APK && code != CODE_ZIP && code != CODE_CAM) return null;
+        if (code != CODE_APK && code != CODE_ZIP && code != CODE_CAM && code != CODE_DOC) return null;
         try {
             File f = resolve(uri.getLastPathSegment(), code);
             String[] cols = (projection != null) ? projection

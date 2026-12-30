@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- v10: notifikasi pengingat (runtime request di API 33+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Auto-respon Jembatan Zoro: layanan latar ringan langganan SSE. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- v9.1: konektor Termux — menjalankan perintah via Termux:API
          (aksi manual + dialog konfirmasi, tidak pernah otomatis). -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
@@ -19,53 +24,36 @@
         <package android:name="com.termux.api" />
     </queries>
 
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- v14.10: notifikasi eksekusi & izin (runtime permission, API 33+). -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-<application
-        android:networkSecurityConfig="@xml/network_security_config"
+    <application
         android:name=".di.HermesApp"
         android:label="Hermes Chat"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:theme="@style/Theme.Hermes"
             android:windowSoftInputMode="adjustResize"
-            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- v19: target share sheet — aplikasi lain bisa mengirim
-                 teks ke Hermes; teks masuk sebagai draf chat baru
-                 (tidak otomatis terkirim). launchMode singleTop di atas
-                 memastikan onNewIntent terpanggil saat app sedang jalan. -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
         </activity>
         <!-- v5.1: berbagi file APK/ZIP/foto kamera via provider framework-only
              (tanpa dependensi). Hanya melayani direktori privat, read-only
              kecuali cam/ (tulis untuk EXTRA_OUTPUT kamera). -->
+        <service
+            android:name=".data.bridge.BridgeRealtimeService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <provider
             android:name=".ApkShareProvider"
             android:authorities="id.sukiapps.hermes.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
-        <!-- Tool Termux (termux_exec): terima hasil RUN_COMMAND dari Termux
-             via PendingIntent. Eksplisit (tanpa intent-filter) +
-             exported=false: hanya Hermes sendiri yang bisa memicunya lewat
-             PendingIntent miliknya. Izin RUN_COMMAND + <queries> com.termux
-             sudah ada sejak v9.1 (lihat atas). -->
-        <receiver
-            android:name=".tool.TermuxResultReceiver"
-            android:exported="false" />
     </application>
 </manifest>

@@ -51,13 +51,22 @@ import kotlinx.coroutines.launch
  * Editor "Jiwa Hermes": tiap file (soul/memory/todo/agents) berupa kartu
  * dengan judul + area edit + tombol Simpan sendiri. Di bawahnya ada
  * export/import ZIP seluruh folder agent/.
+ *
+ * v10: [fileName] opsional — bila diisi (mis. "memory.md"), layar menjadi
+ * editor SATU file itu saja (dipakai kartu Identitas di Layar Agen).
+ * Default null = mode lama (4 kartu), agar call-site lama tidak berubah.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SoulScreen(
     onBack: () -> Unit,
+    fileName: String? = null,
     vm: AgentViewModel = hiltViewModel()
 ) {
+    if (fileName != null && fileName in AgentFiles.ALL) {
+        SingleFileEditor(fileName = fileName, onBack = onBack, vm = vm)
+        return
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -101,7 +110,7 @@ fun SoulScreen(
                 .padding(pad)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 "Persona tetap, ingatan jangka panjang, todo, dan aturan operasi. " +
@@ -177,6 +186,76 @@ fun SoulScreen(
     }
 }
 
+/** Editor satu file jiwa (mode fileName): dipakai kartu Identitas Layar Agen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SingleFileEditor(
+    fileName: String,
+    onBack: () -> Unit,
+    vm: AgentViewModel = hiltViewModel()
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snack = remember { SnackbarHostState() }
+    val current = when (fileName) {
+        AgentFiles.SOUL -> state.soul
+        AgentFiles.MEMORY -> state.memory
+        AgentFiles.TODO -> state.todo
+        AgentFiles.AGENTS -> state.agents
+        // v11 F5: file refleksi.
+        AgentFiles.INSIGHTS -> state.insights
+        AgentFiles.WEEKLY -> state.weekly
+        else -> ""
+    }
+    val title = when (fileName) {
+        AgentFiles.SOUL -> "SOUL.md — siapa Hermes"
+        AgentFiles.MEMORY -> "MEMORY.md — ingatan tentangmu"
+        AgentFiles.TODO -> "TODO.md — tugas aktif"
+        AgentFiles.AGENTS -> "AGENTS.md — aturan operasi"
+        // v11 F5: file refleksi.
+        AgentFiles.INSIGHTS -> "INSIGHTS.md — refleksi & ide (otomatis)"
+        AgentFiles.WEEKLY -> "WEEKLY.md — laporan mingguan (otomatis)"
+        else -> fileName
+    }
+    var text by remember(state.rev, fileName) { mutableStateOf(current) }
+
+    LaunchedEffect(state.snack) {
+        state.snack?.let {
+            snack.showSnackbar(it)
+            vm.consumeSnack()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snack) },
+        topBar = {
+            TopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Kembali")
+                    }
+                }
+            )
+        }
+    ) { pad ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            FileCard(
+                fileName = fileName,
+                title = title,
+                value = text,
+                onChange = { text = it },
+                onSave = { vm.saveOne(fileName, text) }
+            )
+        }
+    }
+}
+
 /** Satu kartu file: judul + area edit + tombol Simpan. */
 @Composable
 private fun FileCard(
@@ -188,7 +267,7 @@ private fun FileCard(
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(

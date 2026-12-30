@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.sp
  * panjang teks dan tanpa cache global (aman untuk recomposition).
  *
  * Mendukung: heading (#), bold (**), italic (*), inline code (`),
- * code block (```), list (-, *, 1.), quote (>), link [t](url) → t.
+ * code block (```), list (-, *, 1.), quote (>), tabel (| a | b |),
+ * link [t](url) → t + anotasi URL agar bisa di-tap (buka browser).
  */
 object Markdown {
 
@@ -26,113 +27,23 @@ object Markdown {
         data class Code(val language: String, val code: String) : Block
         data class ListBlock(val items: List<AnnotatedString>, val ordered: Boolean) : Block
         data class Quote(val text: AnnotatedString) : Block
-        /** Tabel GFM: header + baris data. Sel dirender via [inline]. */
         data class Table(
             val headers: List<AnnotatedString>,
             val rows: List<List<AnnotatedString>>
         ) : Block
     }
 
-    /** Pecah satu baris tabel menjadi sel (buang '|' tepi yang kosong). */
-    private fun splitRow(line: String): List<String> {
-        val trimmed = line.trim()
-        val inner = trimmed
-            .removePrefix("|").removeSuffix("|")
-        return inner.split("|").map { it.trim() }
-    }
-
-    /** Baris pemisah GFM: tiap sel `---` dengan ':' opsional di tepi. */
-    private fun isSeparatorRow(line: String): Boolean {
-        val cells = splitRow(line)
-        if (cells.isEmpty()) return false
-        return cells.all { it.matches(Regex("^:?-+:?$")) }
-    }
-
-    /**
-     * Coba parse tabel mulai baris [start]: baris header + baris pemisah +
-     * ≥1 baris data. Gagal (tanpa pemisah, kolom tak cocok, tanpa baris
-     * data) → null, dan pemanggil membiarkan baris jadi paragraf biasa
-     * (fallback teks mentah, bukan tabel setengah jadi). Saat streaming,
-     * tabel yang pemisahnya belum tiba juga jatuh ke paragraf — begitu
-     * pemisah tiba, parse berikutnya merendernya sebagai tabel.
-     */
-    private fun tryParseTable(
-        lines: List<String>,
-        start: Int
-    ): Pair<Block.Table, Int>? {
-        if (start + 1 >= lines.size) return null
-        val headerLine = lines[start].trim()
-        if (!headerLine.contains("|")) return null
-        if (!isSeparatorRow(lines[start + 1])) return null
-        val headers = splitRow(headerLine)
-        if (headers.isEmpty() || headers.any { it.isEmpty() }) return null
-        val rows = mutableListOf<List<AnnotatedString>>()
-        var i = start + 2
-        while (i < lines.size) {
-            val rowLine = lines[i].trim()
-            if (rowLine.isBlank() || !rowLine.contains("|")) break
-            val cells = splitRow(rowLine)
-            if (cells.size != headers.size) break
-            rows.add(cells.map { inline(it) })
-            i++
-        }
-        if (rows.isEmpty()) return null
-        return Block.Table(
-            headers.map { inline(it) },
-            rows
-        ) to i
-    }
-
-    /**
-     * v16 — Bersihkan teks sebelum render (dipakai parseBlocks, jadi
-     * berlaku untuk bubble AI maupun user):
-     * - <br> beruntun (3+) dirapatkan jadi 2 (maks satu baris kosong);
-     * - tag HTML lain dibuang, isinya dipertahankan;
-     * - entitas umum (&nbsp; &amp; &lt; &gt; &quot;) di-decode;
-     * - 3+ baris kosong beruntun dirapatkan jadi satu baris kosong.
-     * Blok kode (fence ```) tidak disentuh — isinya boleh berisi < >.
-     */
-    fun sanitizeForDisplay(src: String): String {
-        val segments = src.split("```")
-        val out = StringBuilder()
-        for ((idx, seg) in segments.withIndex()) {
-            if (idx % 2 == 1) {
-                out.append(seg) // di dalam fence kode — biarkan apa adanya
-            } else {
-                out.append(sanitizePlain(seg))
-            }
-            if (idx < segments.size - 1) out.append("```")
-        }
-        return out.toString()
-    }
-
-    private fun sanitizePlain(s: String): String {
-        var t = s
-        // 3+ <br> beruntun (boleh ada spasi/baris baru di antaranya) -> 2.
-        t = t.replace(Regex("(?i)(<br\\s*/?>)(\\s*<br\\s*/?>){2,}"), "<br><br>")
-        // Buang tag HTML lain (kecuali br) — sisakan isi teksnya.
-        t = t.replace(
-            Regex("(?i)</?(div|span|p|strong|em|b|i|a|ul|ol|li|h[1-6]|hr|code|pre|blockquote|table|thead|tbody|tr|td|th|font|u|s|sub|sup|small|mark|section|article)[^>]*>"),
-            ""
-        )
-        // Decode entitas umum.
-        t = t.replace("&nbsp;", " ").replace("&amp;", "&")
-            .replace("&lt;", "<").replace("&gt;", ">")
-            .replace("&quot;", "\"").replace("&#39;", "'")
-            .replace("&apos;", "'")
-        // 3+ baris kosong -> satu baris kosong.
-        t = t.replace(Regex("\n{3,}"), "\n\n")
-        return t
-    }
-
-    fun parseBlocks(src: String): List<Block> {
+    fun parseBlocks(
+        src: String,
+        linkColor: Color = Color(0xFF4DD0E1)
+    ): List<Block> {
         val blocks = mutableListOf<Block>()
-        val lines = sanitizeForDisplay(src).split("\n")
+        val lines = src.split("\n")
         var i = 0
         val para = StringBuilder()
         fun flushPara() {
             if (para.isNotEmpty()) {
-                blocks.add(Block.Paragraph(inline(para.toString().trim())))
+                blocks.add(Block.Paragraph(inline(para.toString().trim(), linkColor)))
                 para.clear()
             }
         }
@@ -166,13 +77,30 @@ object Markdown {
                     blocks.add(
                         Block.Heading(
                             level,
-                            inline(t.drop(level).trim())
+                            inline(t.drop(level).trim(), linkColor)
                         )
                     )
                 }
                 t.startsWith(">") -> {
                     flushPara()
-                    blocks.add(Block.Quote(inline(t.removePrefix(">").trim())))
+                    blocks.add(Block.Quote(inline(t.removePrefix(">").trim(), linkColor)))
+                }
+                // v10: tabel markdown — baris berurutan diawali '|'.
+                t.startsWith("|") -> {
+                    flushPara()
+                    val tblLines = mutableListOf<String>()
+                    while (i < lines.size && lines[i].trim().startsWith("|")) {
+                        tblLines.add(lines[i].trim())
+                        i++
+                    }
+                    val table = parseTable(tblLines, linkColor)
+                    if (table != null) {
+                        blocks.add(table)
+                    } else {
+                        // Bukan tabel valid → teks mentah utuh, jangan digeser.
+                        blocks.add(Block.Code("tabel-mentah", tblLines.joinToString("\n")))
+                    }
+                    continue
                 }
                 t.matches(Regex("([-*+]\\s|\\d+[.)]\\s).*")) -> {
                     flushPara()
@@ -183,11 +111,11 @@ object Markdown {
                         val mBullet = Regex("^[-*+]\\s+(.*)").find(lt)
                         val mNum = Regex("^\\d+[.)]\\s+(.*)").find(lt)
                         if (mBullet != null) {
-                            items.add(inline(mBullet.groupValues[1]))
+                            items.add(inline(mBullet.groupValues[1], linkColor))
                             i++
                         } else if (mNum != null) {
                             ordered = true
-                            items.add(inline(mNum.groupValues[1]))
+                            items.add(inline(mNum.groupValues[1], linkColor))
                             i++
                         } else break
                     }
@@ -195,17 +123,18 @@ object Markdown {
                     continue
                 }
                 t.isBlank() -> flushPara()
-                t.contains("|") -> {
-                    val parsed = tryParseTable(lines, i)
-                    if (parsed != null) {
-                        flushPara()
-                        blocks.add(parsed.first)
-                        i = parsed.second
-                        continue
+                isCodeLikeLine(t) -> {
+                    flushPara()
+                    val code = StringBuilder()
+                    while (i < lines.size && lines[i].isNotBlank() &&
+                        (isCodeLikeLine(lines[i].trimStart()) || code.isNotEmpty() &&
+                            lines[i].trimStart().startsWith(")"))) {
+                        code.append(lines[i]).append('\n'); i++
+                        if (!isCodeLikeLine(lines.getOrNull(i)?.trimStart().orEmpty()) &&
+                            !lines.getOrNull(i)?.trimStart().orEmpty().startsWith(")")) break
                     }
-                    // Bukan tabel valid → jatuh ke paragraf biasa.
-                    if (para.isNotEmpty()) para.append(' ')
-                    para.append(t)
+                    blocks.add(Block.Code("sql", code.toString().trimEnd('\n')))
+                    continue
                 }
                 else -> {
                     if (para.isNotEmpty()) para.append(' ')
@@ -218,33 +147,28 @@ object Markdown {
         return blocks
     }
 
-    /** Inline spans: `code`, **bold**, *italic*, link → teks. */
-    fun inline(src: String): AnnotatedString = buildAnnotatedString {
-        appendInline(src, 0, src.length)
+    /** Inline spans: `code`, **bold**, *italic*, link → teks + anotasi URL. */
+    fun inline(
+        src: String,
+        linkColor: Color = Color(0xFF4DD0E1)
+    ): AnnotatedString = buildAnnotatedString {
+        appendInline(src, 0, src.length, linkColor)
     }
 
-    private fun AnnotatedString.Builder.appendInline(s: String, from: Int, to: Int) {
+    private fun AnnotatedString.Builder.appendInline(
+        s: String,
+        from: Int,
+        to: Int,
+        linkColor: Color
+    ) {
         var i = from
-        val linkColor = Color(0xFF4DD0E1)
         while (i < to) {
-            // v16: <br> -> jeda baris nyata (bukan teks mentah).
-            if (s.startsWith("<br", i, ignoreCase = true)) {
-                val gt = s.indexOf('>', i)
-                if (gt != -1 && gt < to) {
-                    val inner = s.substring(i + 3, gt).trim()
-                    if (inner.isEmpty() || inner == "/") {
-                        append('\n')
-                        i = gt + 1
-                        continue
-                    }
-                }
-            }
             when {
                 s.startsWith("**", i) -> {
                     val end = s.indexOf("**", i + 2)
                     if (end in (i + 2) until to) {
                         pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-                        appendInline(s, i + 2, end)
+                        appendInline(s, i + 2, end, linkColor)
                         pop()
                         i = end + 2
                     } else {
@@ -255,7 +179,7 @@ object Markdown {
                     val end = s.indexOf("__", i + 2)
                     if (end in (i + 2) until to) {
                         pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-                        appendInline(s, i + 2, end)
+                        appendInline(s, i + 2, end, linkColor)
                         pop()
                         i = end + 2
                     } else {
@@ -279,12 +203,12 @@ object Markdown {
                         append(s[i]); i++
                     }
                 }
-                s[i] == '*' || s[i] == '_' -> {
+                s[i] == '*' || (s[i] == '_' && (i == from || !s[i-1].isLetterOrDigit())) -> {
                     val c = s[i]
                     val end = s.indexOf(c, i + 1)
                     if (end in (i + 1) until to) {
                         pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
-                        appendInline(s, i + 1, end)
+                        appendInline(s, i + 1, end, linkColor)
                         pop()
                         i = end + 1
                     } else {
@@ -296,14 +220,26 @@ object Markdown {
                     if (mid > i) {
                         val close = s.indexOf(')', mid + 2)
                         if (close > mid) {
+                            // v10: URL disimpan sebagai anotasi agar bisa di-tap
+                            // (MarkdownText membuka browser eksternal).
+                            val url = s.substring(mid + 2, close)
+                            val annStart = length
                             pushStyle(
                                 SpanStyle(
                                     color = linkColor,
                                     textDecoration = TextDecoration.Underline
                                 )
                             )
-                            appendInline(s, i + 1, mid)
+                            appendInline(s, i + 1, mid, linkColor)
                             pop()
+                            if (url.isNotBlank()) {
+                                addStringAnnotation(
+                                    tag = "URL",
+                                    annotation = url,
+                                    start = annStart,
+                                    end = length
+                                )
+                            }
                             i = close + 1
                             continue
                         }
@@ -315,6 +251,73 @@ object Markdown {
                 }
             }
         }
+    }
+
+    /**
+     * v10: parse tabel markdown sederhana.
+     * Format valid: baris header '| a | b |', baris pemisah '|---|---|',
+     * lalu baris data. Kembalikan null bila bukan tabel valid.
+     */
+    private fun isCodeLikeLine(t: String): Boolean {
+        val u = t.uppercase()
+        return u.startsWith("CREATE TABLE") || u.startsWith("INSERT INTO") ||
+            u.startsWith("ALTER TABLE") || u.startsWith("DROP TABLE") ||
+            u.startsWith("SELECT ") && u.contains(" FROM ")
+    }
+
+    private fun splitTableCells(raw: String): List<String> {
+        var s = raw.trim()
+        if (s.startsWith("|")) s = s.drop(1)
+        if (s.endsWith("|") && !s.endsWith("\\|")) s = s.dropLast(1)
+        val out = mutableListOf<String>(); val cur = StringBuilder(); var i = 0
+        while (i < s.length) {
+            when {
+                s.startsWith("\\|", i) -> { cur.append('|'); i += 2 }
+                s[i] == '|' -> { out += cur.toString().trim(); cur.clear(); i++ }
+                else -> { cur.append(s[i]); i++ }
+            }
+        }
+        out += cur.toString().trim()
+        return out
+    }
+
+    /** Normalisasi murni untuk tes: buang baris kosong/pemisah, samakan sel. */
+    internal fun normalizeTableRows(lines: List<String>): Pair<List<String>, List<List<String>>>? {
+        if (lines.size < 2) return null
+        val headers = splitTableCells(lines[0]).map { it.ifBlank { "Kolom" } }
+        if (headers.isEmpty() || headers.size > 12) return null
+        val sep = splitTableCells(lines[1])
+        if (sep.isEmpty() || !sep.all { it.matches(Regex(":?-+:?")) }) return null
+        val n = headers.size
+        val rows = mutableListOf<List<String>>()
+        for (line in lines.drop(2)) {
+            var cells = splitTableCells(line)
+            if (cells.all { it.isBlank() }) continue
+            if (cells.all { it.matches(Regex(":?-+:?")) }) continue
+            // Baris rusak dengan sel berlebih: gabung kelebihan ke sel terakhir,
+            // jangan geser kolom berikutnya. Sel kurang dipad kosong.
+            cells = if (cells.size > n) {
+                cells.take(n - 1) + cells.drop(n - 1).joinToString(" | ")
+            } else cells + List(n - cells.size) { "" }
+            rows += cells
+        }
+        // Tabel tanpa data atau mayoritas sel kosong = rusak, fallback mentah.
+        if (rows.isEmpty()) return null
+        val total = rows.size * n
+        val blank = rows.sumOf { row -> row.count { it.isBlank() } }
+        if (total > 0 && blank * 2 > total) return null
+        return headers to rows
+    }
+
+    private fun parseTable(
+        lines: List<String>,
+        linkColor: Color
+    ): Block.Table? {
+        val normalized = normalizeTableRows(lines) ?: return null
+        return Block.Table(
+            headers = normalized.first.map { inline(it, linkColor) },
+            rows = normalized.second.map { row -> row.map { inline(it, linkColor) } }
+        )
     }
 
     /** Estimasi kasar token (~4 karakter/token) untuk indikator header. */

@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "hermes-compose"
 include(":app")
+

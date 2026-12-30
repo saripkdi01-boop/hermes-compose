@@ -3,6 +3,7 @@ package id.sukiapps.hermes.data.connectors
 import android.content.Context
 import android.content.Intent
 import id.sukiapps.hermes.data.audit.PermissionGate
+import id.sukiapps.hermes.domain.ApprovalGate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,7 +20,10 @@ import javax.inject.Singleton
  * dipegang Termux, TIDAK disimpan di app.
  */
 @Singleton
-class ServerlessConnector @Inject constructor() {
+class ServerlessConnector @Inject constructor(
+    // v11 TIER 1 F2 — diteruskan ke TermuxConnector.sendGated.
+    private val approvalGate: ApprovalGate
+) {
 
     enum class Action(val label: String) {
         CHECK_INSTALL("Cek instalasi"),
@@ -57,7 +61,7 @@ class ServerlessConnector @Inject constructor() {
         )
         val raw = "Telegram Serverless — ${action.label}\n" +
             TermuxConnector.rawCommand(BASH_PATH, listOf("-lc", cmd), dir, false)
-        return TermuxConnector.sendGated(ctx, gate, intent, raw)
+        return TermuxConnector.sendGated(ctx, gate, approvalGate, intent, raw)
     }
 
     companion object {

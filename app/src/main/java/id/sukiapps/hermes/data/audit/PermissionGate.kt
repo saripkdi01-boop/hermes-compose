@@ -2,6 +2,8 @@ package id.sukiapps.hermes.data.audit
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import id.sukiapps.hermes.data.agent.ActivityLogger
+import id.sukiapps.hermes.data.local.ApprovalRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +40,11 @@ data class GateOutcome(val granted: Boolean, val remember: Boolean)
 @Singleton
 class PermissionGate @Inject constructor(
     @ApplicationContext private val ctx: Context,
-    private val audit: AuditLog
+    private val audit: AuditLog,
+    // v10: riwayat persetujuan + aktivitas (tab ② & ① Layar Agen).
+    // Inject langsung — API publik request() TIDAK berubah (non-breaking).
+    private val approvals: ApprovalRepository,
+    private val activity: ActivityLogger
 ) {
     private val mutex = Mutex()
     private val _pending = MutableStateFlow<GateRequest?>(null)
@@ -55,17 +61,13 @@ class PermissionGate @Inject constructor(
      * dicentang "ingat" lolos otomatis (dicatat via="remembered").
      * @return true bila diizinkan.
      */
-    suspend fun request(type: String, detail: String, level: DangerLevel): Boolean =
-        mutex.withLock {
-            // Sprint 1 Gate 2: Mode Developer — LOW/MEDIUM lolos otomatis
-            // (tercatat via="devmode"); HIGH tetap selalu popup.
-            if (level != DangerLevel.HIGH && DevMode.isEnabled(ctx)) {
-                audit.log(type, detail, granted = true, via = "devmode")
-                return true
-            }
+    suspend fun request(type: String, detail: String, level: DangerLevel): Boolean {
+        var via = "popup"
+        val granted = mutex.withLock {
             if (level != DangerLevel.HIGH && prefs().getBoolean(rememberKey(type), false)) {
                 audit.log(type, detail, granted = true, via = "remembered")
-                return true
+                via = "remembered"
+                return@withLock true
             }
             val req = GateRequest(
                 id = System.nanoTime(),
@@ -87,6 +89,27 @@ class PermissionGate @Inject constructor(
             audit.log(type, detail, granted = outcome.granted, via = "popup")
             outcome.granted
         }
+        // v10: catat ke riwayat persetujuan + aktivitas (best-effort,
+        // di luar mutex agar tidak menahan request berikutnya).
+        try {
+            approvals.record(
+                connector = type,
+                action = detail.lineSequence().firstOrNull().orEmpty().take(80),
+                detail = detail,
+                status = if (granted) "allowed" else "denied"
+            )
+            if (granted) {
+                activity.log(
+                    title = "$type: ${detail.lineSequence().firstOrNull().orEmpty().take(60)}",
+                    snippet = "Diizinkan via $via",
+                    icon = type.lowercase()
+                )
+            }
+        } catch (e: Exception) {
+            // Jangan gagalkan alur izin.
+        }
+        return granted
+    }
 
     /** Dipanggil dialog saat user menekan Izinkan / Tolak / menutup dialog. */
     fun resolve(req: GateRequest, granted: Boolean, remember: Boolean) {

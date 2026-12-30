@@ -10,6 +10,10 @@ import androidx.room.PrimaryKey
  * id INTEGER PRIMARY KEY AUTOINCREMENT, conv_id INTEGER NOT NULL,
  * role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL,
  * attachment_path TEXT (nullable). Index idx_messages_conv(conv_id, id).
+ *
+ * v10: + replyToId INTEGER NULL (id pesan yang dibalas; Long karena PK
+ * messages adalah Long auto-increment) dan replyToExcerpt TEXT NULL
+ * (snapshot 120 char, immutable — tetap tampil walau pesan asli dihapus).
  */
 @Entity(
     tableName = "messages",
@@ -25,5 +29,13 @@ data class MessageEntity(
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "attachment_path")
-    val attachmentPath: String? = null
+    val attachmentPath: String? = null,
+    @ColumnInfo(name = "replyToId")
+    val replyToId: Long? = null,
+    @ColumnInfo(name = "replyToExcerpt")
+    val replyToExcerpt: String? = null,
+    // v8: reaksi emoji + label diteruskan (nullable, data lama utuh).
+    val reaction: String? = null,
+    @ColumnInfo(name = "forwarded_from")
+    val forwardedFrom: String? = null
 )

@@ -2,79 +2,87 @@ package id.sukiapps.hermes.ui.theme
 
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
-// v9.5 — Palet "Warm Muse": 80% nuansa Muse AI (cream hangat + coral),
-// identitas Hermes dipertahankan lewat aksen teal sekunder.
-// Light: kertas hangat, teks tinta pekat, aksen coral Muse.
-// Dark: coklat-abu hangat (bukan hitam kebiruan), aksen coral terang.
+// v10 — "Clone Muse AI" design tokens.
+//
+// SATU SUMBER KEBENARAN WARNA: seluruh layar WAJIB memakai token di file
+// ini (atau MaterialTheme.colorScheme yang diturunkan darinya). DILARANG
+// hardcode Color(0xFF...) di file layar/komponen lain.
+//
+// Dark (default): Surface #000000 (pure black), kartu #1C1C1E,
+// high #2C2C2E, teks #FFFFFF / sekunder #8E8E93, aksen biru #0A84FF,
+// hijau #30D158, bahaya #FF453A, divider putih 8%.
+// Light: Surface #F2F2F7, kartu #FFFFFF, teks #000000, sisanya menyesuaikan.
 
-// ---- Aksen utama (coral Muse) ----
-val MuseCoral = Color(0xFFB4552D)
-val MuseCoralDark = Color(0xFF8C3A1B)
-val MuseCoralLight = Color(0xFFFFB59B)
-val MuseCoralContainerLight = Color(0xFFF6DDD0)
-val MuseCoralContainerDark = Color(0xFF4A2317)
+// ---- Dark (default) ----
+val AppSurfaceDark = Color(0xFF000000)
+val AppCardDark = Color(0xFF1C1C1E)
+val AppHighDark = Color(0xFF2C2C2E)
+val AppTextDark = Color(0xFFFFFFFF)
+val AppTextSecDark = Color(0xFFB0B0B8)
+val AppDividerDark = Color(0x14FFFFFF) // rgba(255,255,255,0.08)
 
-// ---- Aksen sekunder (teal Hermes, dipakai hemat: badge, status OK) ----
-val HermesTeal = Color(0xFF0E7C86)
-val HermesTealDark = Color(0xFF7FD4DC)
+// ---- Light ----
+val AppSurfaceLight = Color(0xFFF2F2F7)
+val AppCardLight = Color(0xFFFFFFFF)
+val AppHighLight = Color(0xFFE5E5EA)
+val AppTextLight = Color(0xFF000000)
+val AppTextSecLight = Color(0xFF55555C)
+val AppDividerLight = Color(0x14000000) // rgba(0,0,0,0.08)
 
-// ---- Netral hangat ----
-val CreamBg = Color(0xFFF7F3EC)        // kertas hangat (light bg)
-val CreamSurface = Color(0xFFFFFDF8)   // kartu di atas kertas
-val CreamVariant = Color(0xFFF1E8DA)  // bubble user / surface variant
-val InkText = Color(0xFF1F1B16)       // teks utama light
-val InkMuted = Color(0xFF6E6659)      // teks sekunder light
-val CreamLine = Color(0xFFE7DFD2)     // garis/border light
+// ---- Aksen (kedua tema) ----
+val AppAccent = Color(0xFF0A84FF) // biru
+val AppGreen = Color(0xFF30D158)  // hijau
+val AppDanger = Color(0xFFFF453A) // merah bahaya
 
-val CoalBg = Color(0xFF171410)        // dark bg hangat
-val CoalSurface = Color(0xFF211C16)   // dark surface
-val CoalVariant = Color(0xFF2A241C)   // dark variant
-val CoalText = Color(0xFFF0E9DC)      // teks utama dark
-val CoalMuted = Color(0xFFA79C8A)     // teks sekunder dark
-val CoalLine = Color(0xFF38312A)      // garis/border dark
-
-// Error tetap coral kemerahan agar beda dari aksen utama.
-val ErrLight = Color(0xFFB3261E)
-val ErrDark = Color(0xFFFFB4A8)
+/** Bentuk bubble pesan user (dipulihkan 30 Des 2026). */
+val UserBubbleShape = RoundedCornerShape(
+    topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 16.dp
+)
+/** Bubble assistant padat (koreksi visual 30 Des 2026). */
+val AssistantBubbleShape = RoundedCornerShape(
+    topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp
+)
 
 val DarkColorScheme = darkColorScheme(
-    primary = MuseCoralLight,
-    onPrimary = Color(0xFF2B1208),
-    primaryContainer = MuseCoralContainerDark,
-    onPrimaryContainer = Color(0xFFFFD9C7),
-    secondary = HermesTealDark,
-    onSecondary = Color(0xFF062A2E),
-    tertiary = Color(0xFFD8C9AE),
-    error = ErrDark,
-    onError = Color(0xFF3D0E06),
-    background = CoalBg,
-    onBackground = CoalText,
-    surface = CoalSurface,
-    onSurface = CoalText,
-    surfaceVariant = CoalVariant,
-    onSurfaceVariant = CoalMuted,
-    outline = CoalLine,
-    outlineVariant = Color(0xFF38322B)
+    primary = AppAccent,
+    onPrimary = Color.White,
+    primaryContainer = AppHighDark,
+    onPrimaryContainer = AppTextDark,
+    secondary = AppGreen,
+    onSecondary = Color.White,
+    tertiary = AppTextSecDark,
+    error = AppDanger,
+    onError = Color.White,
+    background = AppSurfaceDark,
+    onBackground = AppTextDark,
+    surface = AppCardDark,
+    onSurface = AppTextDark,
+    surfaceVariant = AppHighDark,
+    onSurfaceVariant = AppTextSecDark,
+    outline = AppDividerDark,
+    outlineVariant = AppDividerDark
 )
 
 val LightColorScheme = lightColorScheme(
-    primary = MuseCoral,
+    primary = AppAccent,
     onPrimary = Color.White,
-    primaryContainer = MuseCoralContainerLight,
-    onPrimaryContainer = Color(0xFF4A2317),
-    secondary = HermesTeal,
+    primaryContainer = AppHighLight,
+    onPrimaryContainer = AppTextLight,
+    secondary = AppGreen,
     onSecondary = Color.White,
-    tertiary = Color(0xFF6F5F45),
-    error = ErrLight,
+    tertiary = AppTextSecLight,
+    error = AppDanger,
     onError = Color.White,
-    background = CreamBg,
-    onBackground = InkText,
-    surface = CreamSurface,
-    onSurface = InkText,
-    surfaceVariant = CreamVariant,
-    onSurfaceVariant = InkMuted,
-    outline = CreamLine,
-    outlineVariant = Color(0xFFEDE4D2)
+    background = AppSurfaceLight,
+    onBackground = AppTextLight,
+    surface = AppCardLight,
+    onSurface = AppTextLight,
+    surfaceVariant = AppHighLight,
+    onSurfaceVariant = AppTextSecLight,
+    outline = AppDividerLight,
+    outlineVariant = AppDividerLight
 )

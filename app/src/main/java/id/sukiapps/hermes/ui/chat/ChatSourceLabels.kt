@@ -19,8 +19,8 @@ package id.sukiapps.hermes.ui.chat
  * untuk membedakan ringkasan dari balasan biasa.
  */
 fun assistantSourceLabel(content: String): String =
-    if (content.startsWith("🤖 Manus selesai:")) "Ringkasan agen (output tool)"
-    else "Balasan chat (LLM)"
+    if (content.startsWith("🤖 Manus selesai:")) "Ringkasan agen"
+    else "Jawaban Hermes"
 
 /**
  * Label chip event tool jalur chat: nama + hasil + durasi + asal jalur.
@@ -30,5 +30,4 @@ fun assistantSourceLabel(content: String): String =
  * (satu desimal, locale perangkat).
  */
 fun chatToolEventLabel(name: String, ok: Boolean, ms: Long): String =
-    "🌐 $name ${if (ok) "✓" else "✗"} ${"%.1f".format(ms / 1000.0)} dtk " +
-        "(output tool, jalur chat)"
+    "$name ${if (ok) "selesai" else "gagal"} · ${ms.coerceAtLeast(0)} ms"
