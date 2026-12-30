@@ -12,20 +12,17 @@ import kotlinx.coroutines.flow.Flow
 interface HermesDao {
 
     // ---- conversations ----
-    // v19: percakapan incognito SELALU disaring keluar dari daftar,
-    // pencarian, dan bacaan sekali-jalan (yang dipakai backup) —
-    // incognito hanya boleh dibuka lewat id-nya secara eksplisit.
 
     /** Semua percakapan: pinned dulu, lalu updated_at terbaru. */
-    @Query("SELECT * FROM conversations WHERE incognito = 0 ORDER BY pinned DESC, updated_at DESC")
+    @Query("SELECT * FROM conversations ORDER BY pinned DESC, updated_at DESC")
     fun allConversations(): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE incognito = 0 ORDER BY pinned DESC, updated_at DESC")
+    @Query("SELECT * FROM conversations ORDER BY pinned DESC, updated_at DESC")
     suspend fun allConversationsOnce(): List<ConversationEntity>
 
     @Query(
         "SELECT * FROM conversations " +
-            "WHERE incognito = 0 AND title LIKE '%' || :q || '%' " +
+            "WHERE title LIKE '%' || :q || '%' " +
             "ORDER BY pinned DESC, updated_at DESC"
     )
     fun searchConversations(q: String): Flow<List<ConversationEntity>>
@@ -54,14 +51,6 @@ interface HermesDao {
     @Query("UPDATE conversations SET updated_at = :updatedAt WHERE id = :id")
     suspend fun touchConversation(id: Long, updatedAt: Long)
 
-    /** v19: id semua percakapan incognito (untuk pembersihan). */
-    @Query("SELECT id FROM conversations WHERE incognito = 1")
-    suspend fun incognitoIds(): List<Long>
-
-    /** v19: hapus semua baris percakapan incognito. */
-    @Query("DELETE FROM conversations WHERE incognito = 1")
-    suspend fun deleteIncognitoConversations()
-
     // ---- messages ----
 
     @Query("SELECT * FROM messages WHERE conv_id = :convId ORDER BY id ASC")
@@ -73,8 +62,15 @@ interface HermesDao {
     @Query("SELECT * FROM messages WHERE conv_id = :convId ORDER BY id DESC LIMIT :n")
     suspend fun lastMessages(convId: Long, n: Int): List<MessageEntity>
 
+    /** v10: ambil satu pesan by id (untuk kutipan reply). */
+    @Query("SELECT * FROM messages WHERE id = :id")
+    suspend fun messageById(id: Long): MessageEntity?
+
     @Insert
     suspend fun insertMessage(m: MessageEntity): Long
+
+    @Query("UPDATE messages SET reaction = :reaction WHERE id = :id")
+    suspend fun updateReaction(id: Long, reaction: String?)
 
     @Query("UPDATE messages SET content = :content WHERE id = :id")
     suspend fun updateMessageContent(id: Long, content: String)
@@ -87,20 +83,6 @@ interface HermesDao {
 
     @Query("DELETE FROM messages WHERE conv_id = :convId AND id > :afterId")
     suspend fun deleteMessagesAfter(convId: Long, afterId: Long)
-
-    /**
-     * v20.1 (tool session_search): cari pesan di riwayat — percakapan
-     * incognito TIDAK pernah ikut. :q sudah di-escape (\, %, _) oleh
-     * pemanggil. Hanya query baru; skema tidak berubah.
-     */
-    @Query(
-        "SELECT m.id AS msgId, m.conv_id AS convId, c.title AS title, m.role AS role, " +
-            "m.content AS content, m.created_at AS createdAt " +
-            "FROM messages m JOIN conversations c ON c.id = m.conv_id " +
-            "WHERE c.incognito = 0 AND m.content LIKE '%' || :q || '%' ESCAPE '\\' " +
-            "ORDER BY m.id DESC LIMIT :limit"
-    )
-    suspend fun searchMessages(q: String, limit: Int): List<MessageHit>
 
     @Query("SELECT COUNT(*) FROM messages WHERE conv_id = :convId")
     suspend fun messageCount(convId: Long): Int
