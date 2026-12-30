@@ -314,8 +314,8 @@ class UnifiedAgentTest {
         val out = PlanValidator.validate(raw, known)
         assertEquals(listOf("execute_code", "session_search", "skills_list"), out.steps.map { it.toolName })
         assertEquals(2, out.dropped.size)
-        assertTrue(out.dropped.any { it.contains("execute_code") && it.contains("code") })
-        assertTrue(out.dropped.any { it.contains("session_search") && it.contains("query") })
+        assertTrue(out.dropped.any { it.contains("Kode tanpa isi") && it.contains("code") })
+        assertTrue(out.dropped.any { it.contains("Cari tanpa kata") && it.contains("query") })
     }
 
     @Test

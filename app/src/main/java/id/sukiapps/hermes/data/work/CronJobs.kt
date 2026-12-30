@@ -147,7 +147,11 @@ class CronJobStore(private val file: File) {
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             if (!o.has("id")) return@mapNotNull null
+            // Job yang sah selalu punya jadwal — tanpa itu ia tak bisa
+            // dijadwalkan ulang (CronSpec.parse akan melempar) dan dianggap
+            // entri rusak.
             runCatching { CronJob.fromJson(o) }.getOrNull()
+                ?.takeIf { it.id.isNotBlank() && it.schedule.isNotBlank() }
         }
     }
 
