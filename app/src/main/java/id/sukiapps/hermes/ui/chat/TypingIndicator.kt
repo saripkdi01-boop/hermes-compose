@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
@@ -33,24 +35,15 @@ fun TypingIndicator(
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "dots")
-    // Fase 2: tiap titik berdenyut dengan jeda 0/150/300 ms — gelombang
-    // berjalan kiri→kanan (sebelumnya ketiga titik berkedip serempak).
-    // (Tiga pemanggilan eksplisit: animateFloat adalah @Composable dan
-    // tidak boleh dipanggil dari dalam lambda List.)
-    @Composable
-    fun dotAlpha(delay: Int) = transition.animateFloat(
+    val alpha by transition.animateFloat(
         initialValue = 0.25f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(700, delayMillis = delay),
+            animation = tween(700),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pulse$delay"
+        label = "pulse"
     )
-    val alpha0 by dotAlpha(0)
-    val alpha1 by dotAlpha(150)
-    val alpha2 by dotAlpha(300)
-    val alphas = listOf(alpha0, alpha1, alpha2)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -59,11 +52,11 @@ fun TypingIndicator(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        repeat(3) { i ->
+        repeat(3) {
             Box(
                 modifier = Modifier
                     .size(7.dp)
-                    .alpha(alphas[i])
+                    .alpha(alpha)
                     .background(MaterialTheme.colorScheme.primary, CircleShape)
             )
         }
@@ -72,5 +65,40 @@ fun TypingIndicator(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/**
+ * v10 — Tiga titik memantul untuk subjudul top bar "mengetik..."
+ * (menggantikan bubble "..." yang lama).
+ */
+@Composable
+fun BouncingDots(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary
+) {
+    val transition = rememberInfiniteTransition(label = "bouncingDots")
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(3) { i ->
+            val dy by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = -4f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(380, delayMillis = i * 130),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "bounce$i"
+            )
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .offset(y = dy.dp)
+                    .background(color, CircleShape)
+            )
+        }
     }
 }
