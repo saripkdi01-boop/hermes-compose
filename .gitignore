@@ -1,19 +1,17 @@
-# Gradle / Android build output
-.gradle/
-build/
-app/build/
-.kotlin/
-captures/
-.externalNativeBuild/
-.cxx/
-
-# Local machine config (sdk.dir, signing) — never commit
-local.properties
-*.jks
-*.keystore
-keystore.properties
-
-# IDE
-.idea/
 *.iml
+.gradle
+/local.properties
+.idea/
 .DS_Store
+/build
+/app/build
+captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Signing material tidak pernah masuk repo
+*.keystore
+*.jks
+*.p12
+keystore.properties
