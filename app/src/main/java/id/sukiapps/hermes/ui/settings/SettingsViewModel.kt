@@ -12,23 +12,20 @@ import id.sukiapps.hermes.data.connectors.GitHubConnector
 import id.sukiapps.hermes.data.connectors.ServerlessConnector
 import id.sukiapps.hermes.data.connectors.TelegramConnector
 import id.sukiapps.hermes.data.connectors.TermuxConnector
+import id.sukiapps.hermes.data.agent.ActivityLogger
 import id.sukiapps.hermes.data.connectors.UpinConnector
+import id.sukiapps.hermes.data.connectors.VercelConnector
 import id.sukiapps.hermes.data.local.AppPrefs
 import id.sukiapps.hermes.domain.AIProvider
+import id.sukiapps.hermes.domain.ApprovalGate
 import id.sukiapps.hermes.domain.PersonaPreset
 import id.sukiapps.hermes.util.BackupManager
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalTime
@@ -39,10 +36,6 @@ data class SettingsUiState(
     val model: String = "",
     val models: List<String> = emptyList(),
     val modelsLoading: Boolean = false,
-    // Status per model (titik di ModelPickerDialog). Bertahan selama
-    // ViewModel hidup — buka-tutup dialog dalam waktu singkat tidak
-    // mengulang probe untuk model yang sudah ONLINE/DEAD.
-    val modelStatuses: Map<String, ModelStatus> = emptyMap(),
     val modelsRefreshedAt: String = "",
     val temperature: Float = 1.0f,
     val topP: Float = 1.0f,
@@ -50,19 +43,14 @@ data class SettingsUiState(
     val persona: String = "",
     val presets: List<PersonaPreset> = emptyList(),
     val darkTheme: Boolean = true,
-    // v14.18: mode tema ("system"/"dark"/"light"), aksen, kecepatan TTS.
-    val themeMode: String = "dark",
-    val accentColor: String = "coral",
-    val ttsSpeed: Float = 1.0f,
-    val ttsAuto: Boolean = false,
-    // v20: gaya tampilan ("muse" | "hangat").
-    val uiStyle: String = "muse",
     val baseUrl: String = "",
     val busyMessage: String? = null,
     val snack: String? = null,
     val keyBroken: Boolean = false,
     // v9.1: token konektor (disimpan terenkripsi via KeyVault, bukan plaintext)
     val githubPat: String = "",
+    val vercelToken: String = "",
+    val vercelTeamId: String = "",
     val tgBotToken: String = "",
     val tgChatId: String = "",
     // v9.2: direktori project Serverless (prefs biasa, bukan secret)
@@ -71,14 +59,12 @@ data class SettingsUiState(
     val upinUrl: String = "",
     val upinSecret: String = "",
     val upinStatus: String? = null,
-    // Sprint 1 Gate 3: Supabase + Vercel read-only (via KeyVault)
-    val supabaseUrl: String = "",
-    val supabaseKey: String = "",
-    val vercelToken: String = "",
-    // v14.10: toggle notifikasi eksekusi & izin.
-    val notifEnabled: Boolean = true,
-    val notifExec: Boolean = true,
-    val notifApproval: Boolean = true
+    // v7.5: tautan Dukung Hermes — Traktir Kopi (kosong = belum diatur)
+    val supportUrl: String = "",
+    val telegramCommunityUrl: String = "",
+    val telegramDeveloperUrl: String = "",
+    val websiteUrl: String = "",
+    val discordUrl: String = ""
 )
 
 @HiltViewModel
@@ -91,7 +77,12 @@ class SettingsViewModel @Inject constructor(
     private val telegram: TelegramConnector,
     private val serverless: ServerlessConnector,
     private val upin: UpinConnector,
-    private val gate: PermissionGate
+    private val vercel: VercelConnector,
+    private val gate: PermissionGate,
+    // v11 TIER 1 F2 — gate notifikasi sentral untuk eksekusi Termux.
+    private val approvalGate: ApprovalGate,
+    // v10: jejak aktivitas (tab ① Layar Agen) untuk ganti model.
+    private val activity: ActivityLogger
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SettingsUiState())
@@ -108,18 +99,15 @@ class SettingsViewModel @Inject constructor(
                 persona = prefs.persona,
                 presets = prefs.personaPresets(),
                 darkTheme = prefs.themeDark,
-                themeMode = prefs.themeMode,
-                accentColor = prefs.accentColor,
-                ttsSpeed = prefs.ttsSpeed,
-                ttsAuto = prefs.ttsAuto,
-                uiStyle = prefs.uiStyle,
                 baseUrl = prefs.baseUrl,
-                notifEnabled = prefs.notifEnabled,
-                notifExec = prefs.notifExec,
-                notifApproval = prefs.notifApproval,
                 keyBroken = KeyVault.broken,
                 serverlessDir = prefs.serverlessDir,
-                upinUrl = prefs.upinUrl
+                upinUrl = prefs.upinUrl,
+                supportUrl = prefs.supportUrl,
+                telegramCommunityUrl = prefs.telegramCommunityUrl,
+                telegramDeveloperUrl = prefs.telegramDeveloperUrl,
+                websiteUrl = prefs.websiteUrl,
+                discordUrl = prefs.discordUrl
             )
         }
         // Token konektor via Keystore (IPC) — baca di IO.
@@ -128,18 +116,16 @@ class SettingsViewModel @Inject constructor(
             val tgToken = KeyVault.getSecret(appCtx, "tg_bot_token")
             val chatId = KeyVault.getSecret(appCtx, "tg_chat_id")
             val upinSecret = KeyVault.getSecret(appCtx, UpinConnector.SECRET_KEY)
-            val sbUrl = KeyVault.getSecret(appCtx, "supabase_url")
-            val sbKey = KeyVault.getSecret(appCtx, "supabase_key")
-            val vcToken = KeyVault.getSecret(appCtx, "vercel_token")
+            val vercelToken = KeyVault.getSecret(appCtx, "vercel_token")
+            val vercelTeamId = KeyVault.getSecret(appCtx, "vercel_team_id")
             _state.update {
                 it.copy(
                     githubPat = pat,
                     tgBotToken = tgToken,
                     tgChatId = chatId,
                     upinSecret = upinSecret,
-                    supabaseUrl = sbUrl,
-                    supabaseKey = sbKey,
-                    vercelToken = vcToken
+                    vercelToken = vercelToken,
+                    vercelTeamId = vercelTeamId
                 )
             }
         }
@@ -189,63 +175,6 @@ class SettingsViewModel @Inject constructor(
      * (POST /chat/completions minimal). Model tetap tersimpan walau
      * validasi gagal — user diberi pesan error yang jelas, tanpa crash.
      */
-    // Job pengecekan status model (dialog "Pilih model"). Dibatalkan saat
-    // dialog ditutup agar tidak bocor coroutine / request berjalan liar.
-    private var statusCheckJob: Job? = null
-
-    /**
-     * Cek status OTOMATIS untuk semua model yang belum punya status sesi
-     * ini (UNKNOWN). Model yang sudah ONLINE/DEAD tidak dicek ulang bila
-     * dialog dibuka-tutup dalam waktu singkat — hemat 1 ping/model.
-     * Konkurensi dibatasi 3 paralel agar daftar panjang tidak menghantam
-     * provider sekaligus (risiko 429). Hasil masuk satu per satu via state.
-     */
-    fun startModelStatusChecks() {
-        val pending = _state.value.models.filter {
-            (_state.value.modelStatuses[it]?.state ?: ModelStatusState.UNKNOWN) ==
-                ModelStatusState.UNKNOWN
-        }
-        if (pending.isEmpty()) return
-        statusCheckJob?.cancel()
-        statusCheckJob = viewModelScope.launch {
-            val semaphore = Semaphore(3)
-            pending.map { m ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        val t0 = System.currentTimeMillis()
-                        try {
-                            ai.validateModel(m)
-                            val ms = System.currentTimeMillis() - t0
-                            _state.update {
-                                it.copy(
-                                    modelStatuses = it.modelStatuses +
-                                        (m to ModelStatus(ModelStatusState.ONLINE, ms))
-                                )
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            _state.update {
-                                it.copy(
-                                    modelStatuses = it.modelStatuses +
-                                        (m to ModelStatus(
-                                            ModelStatusHelper.classifyError(e.message),
-                                            null
-                                        ))
-                                )
-                            }
-                        }
-                    }
-                }
-            }.awaitAll()
-        }
-    }
-
-    fun stopModelStatusChecks() {
-        statusCheckJob?.cancel()
-        statusCheckJob = null
-    }
-
     fun selectModel(m: String) {
         prefs.model = m
         _state.update { it.copy(model = m, busyMessage = "Memvalidasi model…") }
@@ -254,6 +183,16 @@ class SettingsViewModel @Inject constructor(
                 withContext(Dispatchers.IO) { ai.validateModel(m) }
                 _state.update {
                     it.copy(busyMessage = null, snack = "Model $m aktif ✓")
+                }
+                // v10: jejak aktivitas (best-effort).
+                try {
+                    activity.log(
+                        title = "Model diganti",
+                        snippet = m,
+                        icon = "model"
+                    )
+                } catch (e: Exception) {
+                    // Abaikan.
                 }
             } catch (e: Exception) {
                 _state.update {
@@ -312,62 +251,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setDarkTheme(dark: Boolean) {
-        // Kompatibilitas: pemanggil lama memetakan ke mode dua nilai.
-        setThemeMode(if (dark) "dark" else "light")
-    }
-
-    // v14.18: setter tema/aksen/TTS — semuanya langsung persist ke AppPrefs.
-    fun setThemeMode(mode: String) {
-        val clean = when (mode) {
-            "system", "light", "dark" -> mode
-            else -> "dark"
-        }
-        prefs.themeMode = clean
-        _state.update {
-            it.copy(themeMode = clean, darkTheme = clean != "light")
-        }
-    }
-
-    fun setAccentColor(accent: String) {
-        val clean = when (accent) {
-            "teal", "sand", "coral" -> accent
-            else -> "coral"
-        }
-        prefs.accentColor = clean
-        _state.update { it.copy(accentColor = clean) }
-    }
-
-    fun setTtsSpeed(speed: Float) {
-        val clean = speed.coerceIn(0.5f, 2.0f)
-        prefs.ttsSpeed = clean
-        _state.update { it.copy(ttsSpeed = clean) }
-    }
-
-    fun setUiStyle(style: String) {
-        val clean = id.sukiapps.hermes.ui.theme.UiStyle.clean(style)
-        prefs.uiStyle = clean
-        _state.update { it.copy(uiStyle = clean) }
-    }
-
-    fun setTtsAuto(on: Boolean) {
-        prefs.ttsAuto = on
-        _state.update { it.copy(ttsAuto = on) }
-    }
-
-    // v14.10: setter toggle notifikasi (persist ke AppPrefs).
-    fun setNotifEnabled(v: Boolean) {
-        prefs.notifEnabled = v
-        _state.update { it.copy(notifEnabled = v) }
-    }
-
-    fun setNotifExec(v: Boolean) {
-        prefs.notifExec = v
-        _state.update { it.copy(notifExec = v) }
-    }
-
-    fun setNotifApproval(v: Boolean) {
-        prefs.notifApproval = v
-        _state.update { it.copy(notifApproval = v) }
+        prefs.themeDark = dark
+        _state.update { it.copy(darkTheme = dark) }
     }
 
     fun setBaseUrl(url: String) {
@@ -410,39 +295,23 @@ class SettingsViewModel @Inject constructor(
     // ---------- v9.1: Konektor (aksi manual) ----------
 
     /** Simpan token konektor terenkripsi via KeyVault (jangan plaintext). */
-    fun saveConnectorTokens(pat: String, tgToken: String, chatId: String) {
+    fun saveConnectorTokens(pat: String, tgToken: String, chatId: String, vercelToken: String = _state.value.vercelToken, vercelTeamId: String = _state.value.vercelTeamId) {
         viewModelScope.launch(Dispatchers.IO) {
             val r = runCatching {
                 KeyVault.putSecret(appCtx, "github_pat", pat.trim())
                 KeyVault.putSecret(appCtx, "tg_bot_token", tgToken.trim())
                 KeyVault.putSecret(appCtx, "tg_chat_id", chatId.trim())
+                KeyVault.putSecret(appCtx, "vercel_token", vercelToken.trim())
+                KeyVault.putSecret(appCtx, "vercel_team_id", vercelTeamId.trim())
             }
             _state.update {
                 it.copy(
                     githubPat = pat.trim(),
                     tgBotToken = tgToken.trim(),
                     tgChatId = chatId.trim(),
+                    vercelToken = vercelToken.trim(),
+                    vercelTeamId = vercelTeamId.trim(),
                     snack = if (r.isSuccess) "Token konektor tersimpan terenkripsi."
-                    else "Gagal menyimpan: ${r.exceptionOrNull()?.message}".take(200)
-                )
-            }
-        }
-    }
-
-    /** Sprint 1 Gate 3: simpan kredensial Supabase + Vercel (KeyVault). */
-    fun saveCloudTokens(sbUrl: String, sbKey: String, vcToken: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val r = runCatching {
-                KeyVault.putSecret(appCtx, "supabase_url", sbUrl.trim())
-                KeyVault.putSecret(appCtx, "supabase_key", sbKey.trim())
-                KeyVault.putSecret(appCtx, "vercel_token", vcToken.trim())
-            }
-            _state.update {
-                it.copy(
-                    supabaseUrl = sbUrl.trim(),
-                    supabaseKey = sbKey.trim(),
-                    vercelToken = vcToken.trim(),
-                    snack = if (r.isSuccess) "Kredensial Supabase & Vercel tersimpan terenkripsi."
                     else "Gagal menyimpan: ${r.exceptionOrNull()?.message}".take(200)
                 )
             }
@@ -471,6 +340,18 @@ class SettingsViewModel @Inject constructor(
                     )
                 )
             }
+        }
+    }
+
+    fun testVercel() {
+        val token = _state.value.vercelToken
+        if (token.isBlank()) { _state.update { it.copy(snack = "Isi & simpan token Vercel dulu.") }; return }
+        viewModelScope.launch {
+            _state.update { it.copy(busyMessage = "Menghubungi Vercel…") }
+            val r = vercel.readProjects(token, _state.value.vercelTeamId, 5)
+            _state.update { it.copy(busyMessage = null, snack = r.fold(
+                onSuccess = { "Terhubung Vercel. " + it.lineSequence().firstOrNull().orEmpty() },
+                onFailure = { e -> (e.message ?: "Gagal.").take(200) })) }
         }
     }
 
@@ -505,13 +386,11 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val intent = TermuxConnector.buildIntent(path, args, workdir, background)
             val raw = TermuxConnector.rawCommand(path, args, workdir, background)
-            val ok = TermuxConnector.sendGated(appCtx, gate, intent, raw)
+            val ok = TermuxConnector.sendGated(appCtx, gate, approvalGate, intent, raw)
             _state.update {
                 it.copy(
                     snack = if (ok) "Perintah dikirim ke Termux."
-                    // v19.1: false juga berarti Termux belum terpasang /
-                    // izin RUN_COMMAND belum diberikan (bukan hanya ditolak).
-                    else "Tidak terkirim — ditolak, atau Termux/izin RUN_COMMAND belum siap."
+                    else "Aksi ditolak & dicatat di Riwayat Izin."
                 )
             }
         }
