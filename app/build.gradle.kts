@@ -131,4 +131,12 @@ chaquopy {
     }
 }
 
-println("::error::DIAG-CI app-config-ok pythonVersionDetected")
+gradle.buildFinished {
+    val f = failure
+    if (f != null) {
+        var cur: Throwable? = f
+        val msgs = mutableListOf<String>()
+        while (cur != null && msgs.size < 6) { msgs += (cur.message ?: cur.javaClass.name); cur = cur.cause }
+        println("::error::DIAG-CI failure=" + msgs.joinToString(" | ").replace("\n", " ").take(900))
+    }
+}
