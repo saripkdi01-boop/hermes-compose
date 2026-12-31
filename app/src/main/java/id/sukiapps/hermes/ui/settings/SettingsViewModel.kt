@@ -51,6 +51,7 @@ data class SettingsUiState(
     val githubPat: String = "",
     val vercelToken: String = "",
     val vercelTeamId: String = "",
+    val manusApiKey: String = "",
     val tgBotToken: String = "",
     val tgChatId: String = "",
     // v9.2: direktori project Serverless (prefs biasa, bukan secret)
@@ -118,6 +119,7 @@ class SettingsViewModel @Inject constructor(
             val upinSecret = KeyVault.getSecret(appCtx, UpinConnector.SECRET_KEY)
             val vercelToken = KeyVault.getSecret(appCtx, "vercel_token")
             val vercelTeamId = KeyVault.getSecret(appCtx, "vercel_team_id")
+            val manusApiKey = KeyVault.getSecret(appCtx, "manus_api_key")
             _state.update {
                 it.copy(
                     githubPat = pat,
@@ -125,7 +127,8 @@ class SettingsViewModel @Inject constructor(
                     tgChatId = chatId,
                     upinSecret = upinSecret,
                     vercelToken = vercelToken,
-                    vercelTeamId = vercelTeamId
+                    vercelTeamId = vercelTeamId,
+                    manusApiKey = manusApiKey
                 )
             }
         }
@@ -295,7 +298,7 @@ class SettingsViewModel @Inject constructor(
     // ---------- v9.1: Konektor (aksi manual) ----------
 
     /** Simpan token konektor terenkripsi via KeyVault (jangan plaintext). */
-    fun saveConnectorTokens(pat: String, tgToken: String, chatId: String, vercelToken: String = _state.value.vercelToken, vercelTeamId: String = _state.value.vercelTeamId) {
+    fun saveConnectorTokens(pat: String, tgToken: String, chatId: String, vercelToken: String = _state.value.vercelToken, vercelTeamId: String = _state.value.vercelTeamId, manusApiKey: String = _state.value.manusApiKey) {
         viewModelScope.launch(Dispatchers.IO) {
             val r = runCatching {
                 KeyVault.putSecret(appCtx, "github_pat", pat.trim())
@@ -303,6 +306,7 @@ class SettingsViewModel @Inject constructor(
                 KeyVault.putSecret(appCtx, "tg_chat_id", chatId.trim())
                 KeyVault.putSecret(appCtx, "vercel_token", vercelToken.trim())
                 KeyVault.putSecret(appCtx, "vercel_team_id", vercelTeamId.trim())
+                KeyVault.putSecret(appCtx, "manus_api_key", manusApiKey.trim())
             }
             _state.update {
                 it.copy(
@@ -311,6 +315,7 @@ class SettingsViewModel @Inject constructor(
                     tgChatId = chatId.trim(),
                     vercelToken = vercelToken.trim(),
                     vercelTeamId = vercelTeamId.trim(),
+                    manusApiKey = manusApiKey.trim(),
                     snack = if (r.isSuccess) "Token konektor tersimpan terenkripsi."
                     else "Gagal menyimpan: ${r.exceptionOrNull()?.message}".take(200)
                 )

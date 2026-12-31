@@ -7,12 +7,11 @@ object Bridge {
     const val MAX_TEXT = 8000
     // Sandbox spek HP (Vivo Y27s): jangan bebani HP.
     const val SANDBOX_MEMORY_MB = 1024
-    const val SANDBOX_CPU_SECONDS = 10
-    const val SANDBOX_TIMEOUT_SECONDS = 20
-    const val SANDBOX_OUTPUT_KB = 64
+    const val SANDBOX_CPU_SECONDS = 600
+    const val SANDBOX_TIMEOUT_SECONDS = 1800
+    const val SANDBOX_OUTPUT_KB = 102400
     const val SANDBOX_LIMITS_TEXT =
-        "Batas sandbox spek HP: memori maks 1 GB/job, CPU maks 10 detik, " +
-        "timeout 20 detik, output maks 64 KB."
+        id.sukiapps.hermes.domain.SandboxLimits.TEXT
 
     data class Message(
         val id: String, val direction: String, // "ke_zoro" | "dari_zoro"

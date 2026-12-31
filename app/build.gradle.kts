@@ -40,8 +40,8 @@ android {
         targetSdk = 36
         // Label produk Hermes v8; versionCode harus di atas repo publik
         // main (20.2/code66) agar APK bisa menimpa versi di HP Suki.
-        versionCode = 69
-        versionName = "20.5"
+        versionCode = 70
+        versionName = "20.6"
         // Chaquopy CPython 3.12: hanya ABI 64-bit.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
