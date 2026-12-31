@@ -45,7 +45,8 @@ class ChatRemoteRepository @Inject constructor(
     private val vercel: id.sukiapps.hermes.data.connectors.VercelConnector,
     private val gate: id.sukiapps.hermes.data.audit.PermissionGate,
     private val repoExplore: id.sukiapps.hermes.data.connectors.RepoExploreConnector,
-    private val runtime: id.sukiapps.hermes.data.runtime.HermesRuntime
+    private val runtime: id.sukiapps.hermes.data.runtime.HermesRuntime,
+    private val manus: id.sukiapps.hermes.data.connectors.ManusConnector
 ) : AIProvider {
     private val json = Json { ignoreUnknownKeys = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
@@ -549,6 +550,12 @@ class ChatRemoteRepository @Inject constructor(
                 else id.sukiapps.hermes.data.runtime.SelfUpgrade(context, runtime)
                     .rollback()
             }
+            "manus_task" -> {
+                val prompt=str("prompt")
+                val ok=gate.request("Manus","Kirim tugas ke Manus? Setiap tugas menghabiskan kredit Manus.\n\n"+prompt.take(1500),id.sukiapps.hermes.data.audit.DangerLevel.HIGH)
+                if(!ok) "Ditolak user: Manus tidak dijalankan." to false else {
+                 val key=withContext(Dispatchers.IO){id.sukiapps.hermes.KeyVault.getSecret(context,"manus_api_key")}
+                 if(key.isBlank()) "API key Manus belum terhubung. Isi di Pengaturan → Konektor." to false else manus.task(key,prompt)}}
             "browser_backend" -> {
                 val ok = gate.request("Browser backend",
                     "Playwright backend ${str("action")} ${str("url")}",
@@ -564,6 +571,7 @@ class ChatRemoteRepository @Inject constructor(
         name: String,
         args: Map<String, Any?>
     ): Pair<String, Boolean> = when (name) {
+        "a2a_card" -> ("{\"name\":\"Hermes Agent by SukiApps\",\"version\":\"20.6-code70\",\"skills\":[\"chat\",\"python\",\"manus_task\",\"browser_backend\",\"github\",\"vercel\"],\"sandbox\":\""+id.sukiapps.hermes.domain.SandboxLimits.TEXT+"\",\"auth\":\"PermissionGate untuk aksi sensitif\"}") to true
         "web_fetch" -> {
             val url = args["url"] as? String
             if (url == null) "URL hilang." to false

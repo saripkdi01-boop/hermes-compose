@@ -149,7 +149,7 @@ class HermesRuntime @Inject constructor(
         runCatching {
             formatRun(callPy(
                 "run_code", code, sandboxDir.absolutePath,
-                maxSeconds.coerceIn(1, 30), 16_000
+                maxSeconds.coerceIn(1, 600), 200_000
             ))
         }.getOrElse { "Python tertanam gagal: ${it.message}" to false }
     }

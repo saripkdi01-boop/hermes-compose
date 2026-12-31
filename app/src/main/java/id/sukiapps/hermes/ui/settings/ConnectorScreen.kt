@@ -62,6 +62,7 @@ fun ConnectorScreen(
     }
     var vercelTokenEdit by remember(state.vercelToken, state.vercelTeamId) { mutableStateOf(state.vercelToken) }
     var vercelTeamEdit by remember(state.vercelToken, state.vercelTeamId) { mutableStateOf(state.vercelTeamId) }
+    var manusEdit by remember(state.manusApiKey) { mutableStateOf(state.manusApiKey) }
     var tmuxPath by remember { mutableStateOf("/data/data/com.termux/files/usr/bin/bash") }
     var tmuxArgs by remember { mutableStateOf("-lc \"echo halo dari Hermes\"") }
     var tmuxWorkdir by remember { mutableStateOf("/data/data/com.termux/files/home") }
@@ -144,10 +145,12 @@ fun ConnectorScreen(
                             singleLine = true, modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value=manusEdit,onValueChange={manusEdit=it},label={Text("API key Manus (agent task, makan kredit)")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = {
                                 vm.saveConnectorTokens(
-                                    ghPatEdit, tgTokenEdit, tgChatEdit, vercelTokenEdit, vercelTeamEdit
+                                    ghPatEdit, tgTokenEdit, tgChatEdit, vercelTokenEdit, vercelTeamEdit, manusEdit
                                 )
                             },
                             modifier = Modifier.fillMaxWidth()

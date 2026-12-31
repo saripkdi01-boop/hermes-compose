@@ -67,11 +67,11 @@ fun AgentHubScreen(
     // permukaan; data & domain code lama tidak dihapus.
     // code69: semua fitur disatukan di Konektor, daftar vertikal ikon.
     val sections = listOf(
-        "Konektor", "Browser", "Jembatan Zoro", "Python", "Tool/Repo", "Riset Web",
+        "Konektor", "Manus", "Browser", "Jembatan Zoro", "Python", "Tool/Repo", "Riset Web",
         "Memory", "Skill", "Pencarian Lokal", "Konteks", "Upgrade Diri"
     )
     val icons = mapOf(
-        "Konektor" to "◆", "Browser" to "◎", "Jembatan Zoro" to "⇄",
+        "Konektor" to "◆", "Manus" to "✦", "Browser" to "◎", "Jembatan Zoro" to "⇄",
         "Python" to "⌘", "Tool/Repo" to "⬡", "Riset Web" to "⌕",
         "Memory" to "◉", "Skill" to "✦", "Pencarian Lokal" to "⌂",
         "Konteks" to "☰", "Upgrade Diri" to "↗"
@@ -132,6 +132,7 @@ fun AgentHubScreen(
         ) {
             key(section, refresh) {
                 when (section) {
+                    "Manus" -> Text("Manus — agent task API, bukan provider chat. Isi API key di Pengaturan → Konektor, lalu minta lewat chat: manus_task. Setiap tugas wajib izin kamu karena menghabiskan kredit Manus.")
                     "Jembatan Zoro" -> BridgeSection(vm, ::note)
                     "Python" -> PythonSection(vm, ::note)
                     "Tool/Repo" -> ToolsSection(vm, ::note)
@@ -1241,7 +1242,7 @@ private fun SandboxSection(note: (String) -> Unit, bump: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(f, Modifier.weight(1f))
             OutlinedButton(onClick = {
-                output = runCatching { File(dir, f).readText().take(4000) }
+                output = runCatching { File(dir, f).readText().take(200_000) }
                     .getOrDefault("(tidak terbaca)")
             }) { Text("Baca") }
             OutlinedButton(onClick = {
@@ -1289,7 +1290,7 @@ private fun SandboxSection(note: (String) -> Unit, bump: () -> Unit) {
                             "grep" -> text.lines()
                                 .filter { it.contains(parts.getOrNull(1).orEmpty()) }
                                 .joinToString("\n").ifBlank { "(tidak ada cocok)" }
-                            else -> text.take(4000)
+                            else -> text.take(200_000)
                         }
                     }
                 }

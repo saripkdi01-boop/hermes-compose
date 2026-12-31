@@ -41,7 +41,7 @@ class BuiltinToolsAndTableTest {
                 "dynamic_tool_run", "browser_extract", "browser_backend",
                 "self_upgrade_plan", "self_upgrade_execute", "self_upgrade_status",
                 "self_upgrade_rollback", "research_collect", "research_export",
-                "research_recheck"
+                "research_recheck", "manus_task", "a2a_card"
             ),
             registry.names()
         )

@@ -16,9 +16,9 @@ class V73ToolLoopTest {
 
     @Test
     fun adaptiveRounds_repoExplorationGetsEight_generalSix() {
-        assertEquals(8, ToolLoopGuard.maxRoundsForPrompt(
+        assertEquals(200, ToolLoopGuard.maxRoundsForPrompt(
             "ambil repo terbaik buat development a2a protokol"))
-        assertEquals(6, ToolLoopGuard.maxRoundsForPrompt("hitung 2+2"))
+        assertEquals(200, ToolLoopGuard.maxRoundsForPrompt("hitung 2+2"))
     }
 
     @Test

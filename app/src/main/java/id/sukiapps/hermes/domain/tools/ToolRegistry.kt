@@ -293,7 +293,7 @@ class ToolRegistry(val specs: List<ToolSpec>) {
                     listOf(ToolParam("code", maxLength=60000))),
                 ToolSpec("python_run", "Jalankan kode Python tertanam CPython di sandbox Hermes. WAJIB izin user; batas waktu/output, modul subprocess/socket diblokir.",
                     listOf(ToolParam("code", maxLength=60000),
-                           ToolParam("max_seconds", ToolParamType.NUMBER, required=false, minValue=1.0, maxValue=30.0)),
+                           ToolParam("max_seconds", ToolParamType.NUMBER, required=false, minValue=1.0, maxValue=600.0)),
                     sensitive=true, risk=ToolRisk.SENSITIVE),
                 ToolSpec("repo_install", "Download+ekstrak repo GitHub/GitLab/Bitbucket/Codeberg atau ZIP publik ke sandbox, inventaris+analisa. WAJIB izin user; install script asing tidak dijalankan.",
                     listOf(ToolParam("url", maxLength=2048),
@@ -337,6 +337,10 @@ class ToolRegistry(val specs: List<ToolSpec>) {
                     listOf(ToolParam("project", maxLength=100), ToolParam("format", required=false, maxLength=10))),
                 ToolSpec("research_recheck", "Periksa ulang URL riset, bandingkan snapshot, sorot diff harga/stok/info.",
                     listOf(ToolParam("project", maxLength=100), ToolParam("url", maxLength=2048))),
+                ToolSpec("a2a_card", "Kartu agen A2A Hermes (nama, versi, skill, batas sandbox code70) untuk penemuan antar-agen. Read-only."),
+                ToolSpec("manus_task", "Kirim tugas ke Manus agent task API (api.manus.ai), poll sampai selesai, ambil jawaban. Bukan provider chat. WAJIB izin user; tiap tugas menghabiskan kredit Manus.",
+                    listOf(ToolParam("prompt", maxLength=8000)),
+                    sensitive=true, risk=ToolRisk.SENSITIVE),
                 ToolSpec("browser_backend", "Playwright MCP resmi via backend bridge (tidak tertanam Android). action=extract|screenshot|goto. WAJIB izin user.",
                     listOf(ToolParam("action", maxLength=30), ToolParam("url", maxLength=2048)),
                     sensitive=true, risk=ToolRisk.WRITE)
@@ -367,8 +371,8 @@ class ToolLoopGuard(val maxRounds: Int = DEFAULT_MAX_ROUNDS) {
         // v7.3: lama 4 untuk semua. Eksplorasi repo butuh
         // search -> info/readme -> tree/file beberapa kandidat,
         // jadi adaptif; sintesis final selalu di luar batas ini.
-        const val DEFAULT_MAX_ROUNDS = 6
-        const val REPO_EXPLORATION_MAX_ROUNDS = 8
+        const val DEFAULT_MAX_ROUNDS = 200
+        const val REPO_EXPLORATION_MAX_ROUNDS = 200
 
         fun maxRoundsForPrompt(prompt: String): Int {
             val p = prompt.lowercase()

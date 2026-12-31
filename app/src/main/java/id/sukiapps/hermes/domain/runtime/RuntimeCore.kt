@@ -254,7 +254,7 @@ object PythonRisk {
         "pathlib", "write(", "mkdir", "rmtree"
     )
     private val danger = listOf(
-        "subprocess", "os.system", "eval(", "exec(", "ctypes",
+        "subprocess", "os.system", "eval(", "exec(", "ctypes", "import java", "from java", "import android", "chaquo",
         "__import__", "compile("
     )
 
