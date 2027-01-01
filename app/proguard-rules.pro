@@ -9,3 +9,7 @@
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**
 -keepclassmembers class kotlinx.serialization.json.** { *; }
+# Rhino JS inline (code71): java.beans tidak ada di Android, jalur itu tidak dipakai.
+-dontwarn java.beans.**
+# JNI Rust hermes-core: nama kelas/metode native tidak boleh di-rename R8.
+-keep class id.sukiapps.hermes.domain.core.HermesCoreNative { *; }

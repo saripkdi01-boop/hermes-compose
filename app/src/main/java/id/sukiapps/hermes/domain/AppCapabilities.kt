@@ -13,7 +13,15 @@ package id.sukiapps.hermes.domain
 object AppCapabilities {
 
     /** Blok teks untuk disuntik ke system prompt. */
-    fun promptBlock(): String = """
+    fun promptBlock(): String {
+        val native = id.sukiapps.hermes.domain.core.HermesCoreNative
+        val registry = "[REGISTRY RUNTIME — SATU SUMBER KEBENARAN KEMAMPUAN]\n" +
+            "APK Hermes v21.11 code85. Mesin Rust: " +
+            (if (native.available) "JALAN — libhermes_core.so termuat (" + native.version() + "), modul aktif: relay/kuota, enkripsi sync, composer, database WAL/checksum, risiko izin + risiko tahap shell, backup kompresi+enkripsi, lampiran hash. Shell advanced: pipeline terstruktur allowlist, sesi cwd/env, proses latar, pratinjau dampak, riwayat. Python/JS sesi persisten + reset, SQL pratinjau tulis, observability per tool. Sandbox 7 lapis code85: kebijakan rencana, ruang kerja per tugas, runtime berbatas, jaringan default mati, artefak hash, checkpoint/rollback/kill switch, jembatan backend antre jujur."
+             else "fallback Kotlin aktif (lib native tidak termuat di ABI ini); perilaku setara, jangan klaim Rust jalan.") +
+            "\nDILARANG menyimpulkan kemampuan Hermes dari isi repo GitHub/sandbox/compiler yang terpasang: repo main bisa lebih lama dari APK ini, sandbox bukan runtime APK. " +
+            "Pertanyaan kemampuan (mis. 'apakah Rust sudah jalan') WAJIB dijawab dari registry ini. Compiler rustc/cargo tidak ada di HP bukan berarti Rust tidak jalan — Rust sudah terkompilasi jadi .so di dalam APK.\n\n"
+        return registry + """
         |KAMU BERJALAN DI DALAM APLIKASI HERMES CHAT (Android, native).
         |Pengguna bicara denganmu lewat aplikasi ini. Fitur aplikasi yang bisa kamu sebutkan / pandu:
         |
@@ -89,4 +97,5 @@ object AppCapabilities {
         |arahkan ke fitur yang tepat dengan langkah konkret. Jangan mengarang
         |cara pakai di luar daftar ini.
     """.trimMargin()
+    }
 }

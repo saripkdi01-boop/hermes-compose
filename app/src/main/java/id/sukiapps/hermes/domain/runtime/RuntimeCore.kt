@@ -247,23 +247,34 @@ data class ToolManifest(
 
 object PythonRisk {
     private val network = listOf(
-        "urllib", "requests", "socket", "http.client", "ftplib"
+        "urllib", "requests.", "socket", "http.client", "ftplib"
     )
-    private val write = listOf(
-        "open(", "os.remove", "os.unlink", "shutil", "os.rename",
-        "pathlib", "write(", "mkdir", "rmtree"
+    // Tulis nyata saja: open(...) mode w/a/x/+ atau API mutasi.
+    // open(p, encoding=...) untuk membaca BUKAN tulis (bug code79:
+    // scan source baca-saja dilabeli TINGGI, Kapten dispam izin).
+    private val writePatterns = listOf(
+        Regex("""open\([^)]*['"][wax+]"""),
+        Regex("""\.write\s*\("""),
+        Regex("""os\.(remove|unlink|rename|mkdir|makedirs|rmdir)"""),
+        Regex("""shutil\.(copy|move|rmtree)"""),
+        Regex("""write_text|write_bytes|touch\s*\(""")
     )
-    private val danger = listOf(
-        "subprocess", "os.system", "eval(", "exec(", "ctypes", "import java", "from java", "import android", "chaquo",
-        "__import__", "compile("
+    // Eksekusi/jembatan native nyata; re.compile( BUKAN compile(.
+    private val dangerPatterns = listOf(
+        Regex("""subprocess|os\.system|os\.popen"""),
+        Regex("""(?<![\w.])eval\s*\("""),
+        Regex("""(?<![\w.])exec\s*\("""),
+        Regex("""(?<![\w.])compile\s*\("""),
+        Regex("""ctypes|__import__|import java|from java|import android|chaquo""")
     )
 
     /** LOW baca/hitung, MEDIUM tulis file, HIGH jaringan/eksekusi. */
     fun level(code: String): String {
         val c = code.lowercase()
         return when {
-            danger.any { it in c } || network.any { it in c } -> "HIGH"
-            write.any { it in c } -> "MEDIUM"
+            dangerPatterns.any { it.containsMatchIn(c) } ||
+                network.any { it in c } -> "HIGH"
+            writePatterns.any { it.containsMatchIn(c) } -> "MEDIUM"
             else -> "LOW"
         }
     }

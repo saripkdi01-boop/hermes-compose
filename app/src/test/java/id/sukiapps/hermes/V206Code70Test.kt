@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 class V206Code70Test{
- @Test fun limits(){assertEquals(200,SandboxLimits.TOOL_ROUNDS);assertEquals(100,SandboxLimits.BACKEND_TOOLS)
+ @Test fun limits(){assertEquals(500,SandboxLimits.TOOL_ROUNDS);assertEquals(100,SandboxLimits.BACKEND_TOOLS)
   assertEquals(600,Bridge.SANDBOX_CPU_SECONDS);assertEquals(1800,Bridge.SANDBOX_TIMEOUT_SECONDS)
   assertEquals(200_000,SandboxLimits.DISPLAY_CHARS);assertEquals(100,SandboxLimits.RESULT_FILE_MB)}
  @Test fun manusA2a(){val r=ToolRegistry.hermesDefault()

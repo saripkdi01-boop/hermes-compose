@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import id.sukiapps.hermes.data.agent.ActivityLogger
 import id.sukiapps.hermes.data.local.ApprovalRepository
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +23,8 @@ data class GateRequest(
     val detail: String,  // perintah/aksi mentah yang akan dijalankan
     val level: DangerLevel,
     val rememberAllowed: Boolean, // true hanya untuk LOW/MEDIUM
-    val result: CompletableDeferred<GateOutcome>
+    val result: CompletableDeferred<GateOutcome>,
+    val requestedAt: Long = System.currentTimeMillis()
 )
 
 data class GateOutcome(val granted: Boolean, val remember: Boolean)
@@ -44,9 +46,17 @@ class PermissionGate @Inject constructor(
     // v10: riwayat persetujuan + aktivitas (tab ② & ① Layar Agen).
     // Inject langsung — API publik request() TIDAK berubah (non-breaking).
     private val approvals: ApprovalRepository,
-    private val activity: ActivityLogger
+    private val activity: ActivityLogger,
+    private val approvalNotifier: id.sukiapps.hermes.util.ApprovalNotifier
 ) {
+    companion object {
+        /** Code80: izin tidak boleh menggantung selamanya. */
+        const val APPROVAL_TIMEOUT_MS: Long = 120_000L
+    }
     private val mutex = Mutex()
+    // Code80: "Izinkan untuk sesi ini" — kelas aksi baca yang sama
+    // tidak dispam lagi selama proses hidup; HIGH tidak pernah masuk.
+    private val sessionApproved = mutableSetOf<String>()
     private val _pending = MutableStateFlow<GateRequest?>(null)
     val pending: StateFlow<GateRequest?> = _pending.asStateFlow()
 
@@ -64,9 +74,12 @@ class PermissionGate @Inject constructor(
     suspend fun request(type: String, detail: String, level: DangerLevel): Boolean {
         var via = "popup"
         val granted = mutex.withLock {
-            if (level != DangerLevel.HIGH && prefs().getBoolean(rememberKey(type), false)) {
-                audit.log(type, detail, granted = true, via = "remembered")
-                via = "remembered"
+            if (level != DangerLevel.HIGH &&
+                (type in sessionApproved ||
+                    prefs().getBoolean(rememberKey(type), false))
+            ) {
+                audit.log(type, detail, granted = true, via = "session")
+                via = "session"
                 return@withLock true
             }
             val req = GateRequest(
@@ -78,15 +91,27 @@ class PermissionGate @Inject constructor(
                 result = CompletableDeferred()
             )
             _pending.value = req
+            // Code80: notifikasi izin nyata (sebelumnya tidak ada jalur
+            // yang memanggilnya untuk tool chat).
+            runCatching {
+                approvalNotifier.notifyPending(
+                    req.id, type.lowercase(), type,
+                    detail.lineSequence().firstOrNull().orEmpty()
+                )
+            }
             val outcome = try {
-                req.result.await()
+                withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { req.result.await() }
+                    ?: GateOutcome(granted = false, remember = false).also {
+                        via = "timeout"
+                    }
             } finally {
                 _pending.compareAndSet(req, null)
+                runCatching { approvalNotifier.cancel(req.id) }
             }
             if (outcome.granted && outcome.remember && req.rememberAllowed) {
-                prefs().edit().putBoolean(rememberKey(type), true).apply()
+                sessionApproved += type
             }
-            audit.log(type, detail, granted = outcome.granted, via = "popup")
+            audit.log(type, detail, granted = outcome.granted, via = via)
             outcome.granted
         }
         // v10: catat ke riwayat persetujuan + aktivitas (best-effort,

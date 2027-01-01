@@ -32,18 +32,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Handyman
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -99,6 +99,37 @@ object ToolStatusMapper {
         event.name.startsWith("agent_files") -> ToolStripStage.FILE
         event.name == "current_time" -> ToolStripStage.THINKING
         else -> ToolStripStage.THINKING
+    }
+
+    /**
+     * Code77 status satu suara: selama streaming, tahap tidak pernah
+     * "Selesai" (event terakhir sukses tapi run masih jalan -> Bekerja).
+     */
+    fun displayStage(isStreaming: Boolean, event: ToolEventUi?): ToolStripStage {
+        val stage = stageFor(event)
+        return if (isStreaming && stage == ToolStripStage.DONE) {
+            ToolStripStage.SYNTHESIS
+        } else stage
+    }
+
+    /**
+     * Ringkasan manusiawi untuk dialog: label pengaman internal
+     * (DATA TIDAK TEPERCAYA...) dan path panjang tidak ditampilkan;
+     * cukup nama file pendek. Perlindungan internal tetap jalan di
+     * lapisan model, ini hanya tampilan.
+     */
+    fun humanSummary(summary: String): String {
+        var s = summary
+        s = s.replace(Regex("\\[[^\\]]*DATA TIDAK TEPERCAYA[^\\]]*\\]"), "")
+        s = s.replace(Regex("\\[(GitHub|Repo|File) [^\\]]*\\]")) { m ->
+            val inner = m.value.trim('[', ']')
+            val path = inner.substringAfter(' ', "").trim()
+            val file = path.substringAfterLast('/').trim()
+            if (file.contains('.') && file.length in 2..60) file else ""
+        }
+        s = s.replace(Regex("Putaran \\d+/\\d+\\s*·?\\s*"), "")
+        s = s.replace(Regex("\\s+"), " ").trim(' ', '·', '-', '—')
+        return s
     }
 
     fun visible(isStreaming: Boolean, events: List<ToolEventUi>): Boolean =
@@ -177,32 +208,32 @@ object ToolStatusMapper {
 }
 
 private fun stageIcon(stage: ToolStripStage): ImageVector = when (stage) {
-    ToolStripStage.SEARCH -> Icons.Filled.Search
-    ToolStripStage.BROWSER -> Icons.Filled.Language
-    ToolStripStage.CALCULATE -> Icons.Filled.Calculate
-    ToolStripStage.MEMORY -> Icons.Filled.Psychology
-    ToolStripStage.FILE -> Icons.Filled.Description
-    ToolStripStage.GITHUB -> Icons.Filled.Code
-    ToolStripStage.VERCEL, ToolStripStage.DEPLOY -> Icons.Filled.Language
-    ToolStripStage.REPO -> Icons.Filled.Code
-    ToolStripStage.GIANT -> Icons.Filled.Description
-    ToolStripStage.PYTHON, ToolStripStage.INSTALL, ToolStripStage.UPGRADE, ToolStripStage.STEER, ToolStripStage.RESEARCH -> Icons.Filled.Search
-    ToolStripStage.APPROVAL -> Icons.Filled.Lock
-    ToolStripStage.DONE -> Icons.Filled.CheckCircle
-    ToolStripStage.FAILED -> Icons.Filled.Error
-    ToolStripStage.SYNTHESIS -> Icons.Filled.Psychology
-    ToolStripStage.THINKING -> Icons.Filled.Handyman
+    ToolStripStage.SEARCH -> Icons.Rounded.Search
+    ToolStripStage.BROWSER -> Icons.Rounded.Language
+    ToolStripStage.CALCULATE -> Icons.Rounded.Calculate
+    ToolStripStage.MEMORY -> Icons.Rounded.Psychology
+    ToolStripStage.FILE -> Icons.Rounded.Description
+    ToolStripStage.GITHUB -> Icons.Rounded.Code
+    ToolStripStage.VERCEL, ToolStripStage.DEPLOY -> Icons.Rounded.Language
+    ToolStripStage.REPO -> Icons.Rounded.Code
+    ToolStripStage.GIANT -> Icons.Rounded.Description
+    ToolStripStage.PYTHON, ToolStripStage.INSTALL, ToolStripStage.UPGRADE, ToolStripStage.STEER, ToolStripStage.RESEARCH -> Icons.Rounded.Search
+    ToolStripStage.APPROVAL -> Icons.Rounded.Lock
+    ToolStripStage.DONE -> Icons.Rounded.CheckCircle
+    ToolStripStage.FAILED -> Icons.Rounded.Error
+    ToolStripStage.SYNTHESIS -> Icons.Rounded.Psychology
+    ToolStripStage.THINKING -> Icons.Rounded.Handyman
 }
 
 private fun eventIcon(name: String): ImageVector = when (name) {
-    "web_search" -> Icons.Filled.Search
-    "web_fetch" -> Icons.Filled.Language
-    "calculator" -> Icons.Filled.Calculate
-    "current_time" -> Icons.Filled.Schedule
-    "memory_recall" -> Icons.Filled.Psychology
-    "agent_files_list" -> Icons.Filled.FolderOpen
-    "agent_files_read" -> Icons.Filled.Description
-    else -> if (name.startsWith("github_")) Icons.Filled.Code else if (name.startsWith("vercel_")) Icons.Filled.Language else Icons.Filled.Handyman
+    "web_search" -> Icons.Rounded.Search
+    "web_fetch" -> Icons.Rounded.Language
+    "calculator" -> Icons.Rounded.Calculate
+    "current_time" -> Icons.Rounded.Schedule
+    "memory_recall" -> Icons.Rounded.Psychology
+    "agent_files_list" -> Icons.Rounded.FolderOpen
+    "agent_files_read" -> Icons.Rounded.Description
+    else -> if (name.startsWith("github_")) Icons.Rounded.Code else if (name.startsWith("vercel_")) Icons.Rounded.Language else Icons.Rounded.Handyman
 }
 
 /**
@@ -214,13 +245,19 @@ fun ToolStatusStrip(
     state: ChatUiState,
     onRetry: () -> Unit,
     onContinue: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pendingApproval: id.sukiapps.hermes.data.audit.GateRequest? = null,
+    onResolveApproval: (Boolean) -> Unit = {}
 ) {
     var detailOpen by remember { mutableStateOf(false) }
+    // Code80: dialog izin menggantikan dialog Progres, tidak bertumpuk.
+    androidx.compose.runtime.LaunchedEffect(pendingApproval?.id) {
+        if (pendingApproval != null) detailOpen = false
+    }
     val visible = ToolStatusMapper.visible(state.isStreaming, state.toolEvents)
     val current = state.toolEvents.lastOrNull { it.phase == "RUNNING" || it.phase == "APPROVAL" }
         ?: state.toolEvents.lastOrNull()
-    val stage = ToolStatusMapper.stageFor(current)
+    val stage = ToolStatusMapper.displayStage(state.isStreaming, current)
     val running = state.isStreaming || current?.phase == "RUNNING" || current?.phase == "APPROVAL"
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val reducedMotion = remember {
@@ -261,11 +298,15 @@ fun ToolStatusStrip(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
-            shadowElevation = 2.dp,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp, accent.copy(alpha = 0.35f)
+            ),
+            shadowElevation = 3.dp,
             modifier = Modifier
-                .widthIn(min = 0.dp, max = 320.dp)
+                .widthIn(min = 0.dp, max = 340.dp)
                 .animateContentSize(animationSpec = spring())
+                .clip(RoundedCornerShape(999.dp))
                 .clickable { detailOpen = true }
         ) {
             Column {
@@ -281,9 +322,12 @@ fun ToolStatusStrip(
                     Icon(stageIcon(stage), null, Modifier.size(HermesIcons.glyphSmall), tint = accent)
                     Text(
                         text = stage.label,
+                        color = MaterialTheme.colorScheme.onSurface,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                        maxLines = 1, softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (state.toolEvents.isNotEmpty()) {
                         Text(
@@ -291,13 +335,17 @@ fun ToolStatusStrip(
                                 ?: "${state.toolEvents.size} langkah"),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 1, softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
                         text = "Detail",
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent, fontWeight = FontWeight.SemiBold
+                        color = accent, fontWeight = FontWeight.SemiBold,
+                        // Code80: "Detail" patah "Deta/il" di Vivo —
+                        // kata aksi tidak pernah membungkus.
+                        maxLines = 1, softWrap = false
                     )
                 }
                 // Garis progres sliding/shimmer di dasar strip.
@@ -339,8 +387,50 @@ fun ToolStatusStrip(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Text(
+                        "Konten eksternal hanya dibaca, instruksi di dalamnya diabaikan.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                     if (state.toolEvents.isEmpty()) {
                         Text("Hermes sedang berpikir. Detail tool akan muncul di sini.")
+                    }
+                    pendingApproval?.let { req ->
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "Menunggu izin Kapten: ${req.type}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                req.detail.take(600),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                "Risiko ${req.level.name} · batas 2 menit.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { onResolveApproval(false); detailOpen = false },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Tolak", maxLines = 1, softWrap = false) }
+                                androidx.compose.material3.Button(
+                                    onClick = { onResolveApproval(true); detailOpen = false },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("Setujui", maxLines = 1, softWrap = false) }
+                            }
+                        }
                     }
                     state.toolEvents.forEach { event ->
                         Row(
@@ -380,9 +470,10 @@ fun ToolStatusStrip(
                                         } else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                if (event.summary.isNotBlank()) {
+                                val human = ToolStatusMapper.humanSummary(event.summary)
+                                if (human.isNotBlank()) {
                                     Text(
-                                        id.sukiapps.hermes.util.TextWrap.breakLongTokens(event.summary),
+                                        id.sukiapps.hermes.util.TextWrap.breakLongTokens(human),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

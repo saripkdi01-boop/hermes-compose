@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +69,11 @@ fun AgentHubScreen(
     // permukaan; data & domain code lama tidak dihapus.
     // code69: semua fitur disatukan di Konektor, daftar vertikal ikon.
     val sections = listOf(
-        "Konektor", "Manus", "Browser", "Jembatan Zoro", "Python", "Tool/Repo", "Riset Web",
+        "Konektor", "Relay/A2A", "Design/Coding/Test Lab", "Manus", "Browser", "Jembatan Zoro", "Python", "Tool/Repo", "Riset Web",
         "Memory", "Skill", "Pencarian Lokal", "Konteks", "Upgrade Diri"
     )
     val icons = mapOf(
-        "Konektor" to "◆", "Manus" to "✦", "Browser" to "◎", "Jembatan Zoro" to "⇄",
+        "Konektor" to "◆", "Relay/A2A" to "◈", "Design/Coding/Test Lab" to "⬢", "Manus" to "✦", "Browser" to "◎", "Jembatan Zoro" to "⇄",
         "Python" to "⌘", "Tool/Repo" to "⬡", "Riset Web" to "⌕",
         "Memory" to "◉", "Skill" to "✦", "Pencarian Lokal" to "⌂",
         "Konteks" to "☰", "Upgrade Diri" to "↗"
@@ -89,22 +91,32 @@ fun AgentHubScreen(
         .windowInsetsPadding(WindowInsets.navigationBars)
         .padding(horizontal = 12.dp, vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("← Kembali") }
-            Text("Agent Hub", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onBack) {
+                Icon(
+                    androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Kembali")
+            }
             Spacer(Modifier.weight(1f))
             Text("Hermes Agent by SukiApps", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(
-            "Hanya fitur yang benar-benar jalan. Aksi tulis/sensitif " +
-                "selalu lewat izin kamu; secret hanya di KeyVault.",
-            style = MaterialTheme.typography.bodySmall
-        )
+        id.sukiapps.hermes.ui.theme.HermesStoryReveal(0) {
+            id.sukiapps.hermes.ui.theme.HermesEditorialHero(
+                eyebrow = "Satu Komando, Semua Beres",
+                title = "Agent Hub",
+                subtitle = "Hanya fitur yang benar-benar jalan. Aksi sensitif selalu lewat izin Kapten; secret hanya di KeyVault."
+            )
+        }
         if (section == "Konektor") {
             Text("Konektor — Satu Komando, Semua Beres",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary)
-            sections.drop(1).forEach { s ->
+            sections.drop(1).forEachIndexed { idx, s ->
+                id.sukiapps.hermes.ui.theme.HermesStoryReveal(idx + 1) {
                 Card(onClick = { section = s }, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -116,9 +128,10 @@ fun AgentHubScreen(
                         Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                }
             }
         } else {
-            TextButton(onClick = { section = "Konektor" }) { Text("← Konektor") }
+            TextButton(onClick = { section = "Konektor" }) { Text("Kembali ke Konektor") }
         }
         if (status.isNotBlank()) {
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -132,6 +145,8 @@ fun AgentHubScreen(
         ) {
             key(section, refresh) {
                 when (section) {
+                    "Relay/A2A" -> RelaySection(vm, ::note)
+                    "Design/Coding/Test Lab" -> LabSection(vm, ::note)
                     "Manus" -> Text("Manus — agent task API, bukan provider chat. Isi API key di Pengaturan → Konektor, lalu minta lewat chat: manus_task. Setiap tugas wajib izin kamu karena menghabiskan kredit Manus.")
                     "Jembatan Zoro" -> BridgeSection(vm, ::note)
                     "Python" -> PythonSection(vm, ::note)
@@ -534,6 +549,402 @@ private fun LocalSearchSection(
                 onClick = { toChat(result, "Hasil pencarian lokal") }
             ) { Text("Kirim ke chat") }
         }
+    }
+}
+
+/**
+ * code73 — Relay/A2A: broadcast ke agent lokal terdaftar
+ * (riset/coding/browser), inbox/outbox durable yang sama dengan
+ * tool relay_broadcast/a2a_send/a2a_inbox di chat.
+ */
+@Composable
+private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var topic by remember { mutableStateOf("umum") }
+    var body by remember { mutableStateOf("") }
+    var snapshot by remember { mutableStateOf(vm.remote.relaySnapshot()) }
+    var accounts by remember { mutableStateOf(vm.remote.relayAccounts()) }
+    var activeId by remember { mutableStateOf(vm.remote.relayActiveAccountId()) }
+    var newLabel by remember { mutableStateOf("") }
+    var newEmail by remember { mutableStateOf("") }
+    var newQuota by remember { mutableStateOf("") }
+    var accountKey by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    fun refresh() {
+        snapshot = vm.remote.relaySnapshot()
+        accounts = vm.remote.relayAccounts()
+        activeId = vm.remote.relayActiveAccountId()
+    }
+    Text("Relay/A2A + Multi-Account + Tim Agent",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary)
+    Text(
+        "Akun Muse AI sah milikmu terisolasi per akun: agent, tim, " +
+            "inbox/outbox, dan kuota manual dipisah. Broadcast/tugas " +
+            "tim diproses model paralel (rem 1200 token/agent), " +
+            "balasan masuk inbox. Relay antar-perangkat belum live; " +
+            "tanpa API key pesan tetap QUEUED jujur.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Text("Akun Muse AI", style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary)
+    accounts.forEach { a ->
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                (if (a.id == activeId) "● " else "○ ") + a.label +
+                    if (a.email.isNotBlank()) " · " + a.email else "",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (a.id != activeId) {
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        val ok = vm.gate.request(
+                            "Multi-account Hermes",
+                            "Pindah akun aktif ke '${a.label}'?",
+                            DangerLevel.HIGH
+                        )
+                        if (ok) note(vm.remote.relaySwitchAccount(a.id))
+                        refresh()
+                    }
+                }) { Text("Pakai") }
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        val ok = vm.gate.request(
+                            "Multi-account Hermes",
+                            "Hapus akun '${a.label}' beserta agent/tim/" +
+                                "pesan/key-nya? Akun aktif dan data HP " +
+                                "lain tidak tersentuh.",
+                            DangerLevel.HIGH
+                        )
+                        if (ok) note(vm.remote.relayDeleteAccount(a.id))
+                        refresh()
+                    }
+                }) { Text("Hapus") }
+            } else {
+                Text("aktif", color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+    Field(newLabel, { newLabel = it }, "Label akun baru (mis. Akun Kerja)")
+    Field(newEmail, { newEmail = it }, "Email/username tampilan (opsional)")
+    Field(newQuota, { newQuota = it }, "Kuota manual (opsional, mis. 80% tersisa)")
+    Button(
+        enabled = newLabel.isNotBlank(),
+        onClick = {
+            note(vm.remote.relayAddAccount(
+                newLabel.trim(), newEmail.trim(), newQuota.trim()))
+            newLabel = ""; newEmail = ""; newQuota = ""
+            refresh()
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Tambah akun + tim/agent sendiri") }
+    OutlinedTextField(
+        value = accountKey, onValueChange = { accountKey = it },
+        label = { Text("API key akun aktif (tersimpan terenkripsi, tidak ditampilkan)") },
+        visualTransformation =
+            androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        singleLine = true, modifier = Modifier.fillMaxWidth()
+    )
+    OutlinedButton(
+        enabled = accountKey.isNotBlank(),
+        onClick = {
+            note(vm.remote.relaySaveAccountKey(accountKey))
+            accountKey = ""
+            refresh()
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Simpan key akun aktif ke KeyVault") }
+    Text("Broadcast & tugas tim", style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary)
+    Field(topic, { topic = it }, "Topic broadcast")
+    Field(body, { body = it }, "Isi broadcast / tugas tim",
+        singleLine = false, minLines = 3)
+    Button(
+        enabled = !running && body.isNotBlank(),
+        onClick = {
+            scope.launch {
+                val ok = vm.gate.request(
+                    "Relay/A2A Hermes",
+                    "Broadcast ke tim akun aktif dan proses via model?\n\n" +
+                        body.take(1200),
+                    DangerLevel.HIGH
+                )
+                if (!ok) { note("Ditolak; broadcast tidak dikirim."); return@launch }
+                running = true
+                note("Broadcast jalan… agent memproses paralel.")
+                val r = vm.remote.relayBroadcastUi(body.trim(), topic.trim())
+                running = false
+                refresh()
+                note(r.first)
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text(if (running) "Memproses…" else "Broadcast ke semua agent tim") }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("commander", "paralel", "review", "relay").forEach { mode ->
+            OutlinedButton(
+                enabled = !running && body.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        val ok = vm.gate.request(
+                            "Tim Agent Hermes",
+                            "Jalankan tugas tim mode $mode?\n\n" +
+                                body.take(1200),
+                            DangerLevel.HIGH
+                        )
+                        if (!ok) {
+                            note("Ditolak; tugas tim tidak dijalankan.")
+                            return@launch
+                        }
+                        running = true
+                        note("Tugas tim mode $mode jalan…")
+                        val r = vm.remote.relayTeamTask(mode, body.trim())
+                        running = false
+                        refresh()
+                        note(r.first)
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) { Text(mode) }
+        }
+    }
+    OutlinedButton(onClick = {
+        refresh()
+        note("Akun/tim/inbox/outbox dimuat ulang.")
+    }, modifier = Modifier.fillMaxWidth()) { Text("Muat ulang status") }
+    Card(Modifier.fillMaxWidth()) {
+        Text(snapshot, Modifier.padding(10.dp),
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+
+/**
+ * code74 — Design/Coding/Test Lab: panel fungsional terhubung state
+ * yang sama dengan tool chat design_brief/design_analyze/
+ * penpot_task/code_task/ui_test/model_status/project_status.
+ */
+@Composable
+private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf("Design") }
+    var snapshot by remember { mutableStateOf(vm.remote.labSnapshot()) }
+    var instruction by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var projectName by remember { mutableStateOf("") }
+    var projectRepo by remember { mutableStateOf("") }
+    var backendLabel by remember { mutableStateOf("Backend Bengkel") }
+    var backendUrl by remember { mutableStateOf("") }
+    var backendToken by remember { mutableStateOf("") }
+    var routerRole by remember { mutableStateOf("designer") }
+    var routerModel by remember { mutableStateOf("qwen3.5:4b") }
+    fun refresh() { snapshot = vm.remote.labSnapshot() }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            running = true
+            note("Menganalisis screenshot…")
+            val bytes = withContext(Dispatchers.IO) {
+                runCatching {
+                    ctx.contentResolver.openInputStream(uri)?.use {
+                        it.readBytes()
+                    }
+                }.getOrNull()
+            }
+            val r = vm.remote.labDesignAnalyze(
+                uri.lastPathSegment ?: "screenshot", bytes, instruction)
+            running = false
+            refresh()
+            note(r.first)
+        }
+    }
+
+    Text("Design / Coding / Test Lab",
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary)
+    Text(
+        "Hermes komandan, backend bengkel. Brief & analisis jalan " +
+            "lokal sekarang; Penpot/OpenCode/Playwright adalah job " +
+            "backend — antre durable jujur bila backend offline, " +
+            "hasil balik ke inbox relay + artifact project.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Design", "Coding", "Test").forEach { t ->
+            if (t == tab) {
+                Button(onClick = { tab = t }, modifier = Modifier.weight(1f)) {
+                    Text(t + " Lab")
+                }
+            } else {
+                OutlinedButton(onClick = { tab = t },
+                    modifier = Modifier.weight(1f)) { Text(t + " Lab") }
+            }
+        }
+    }
+    Field(instruction, { instruction = it },
+        when (tab) {
+            "Design" -> "Instruksi brief / tugas Penpot / catatan screenshot"
+            "Coding" -> "Tugas kode kecil: satu komponen/file per tugas"
+            else -> "URL / tugas tes UI desktop+mobile+aksesibilitas"
+        }, singleLine = false, minLines = 3)
+
+    if (tab == "Design") {
+        Button(
+            enabled = !running && instruction.isNotBlank(),
+            onClick = {
+                scope.launch {
+                    running = true
+                    note("Membuat brief/PRD…")
+                    val r = vm.remote.labDesignBrief(instruction.trim())
+                    running = false; refresh(); note(r.first)
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Buat brief / PRD (artifact project)") }
+        OutlinedButton(
+            enabled = !running,
+            onClick = { picker.launch("image/*") },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Pilih screenshot → analisis UI") }
+    }
+    Button(
+        enabled = !running && instruction.isNotBlank(),
+        onClick = {
+            scope.launch {
+                val type = when (tab) {
+                    "Design" -> "penpot"; "Coding" -> "code"; else -> "test"
+                }
+                val ok = vm.gate.request(
+                    "Lab Hermes code74",
+                    "Buat job $type dan kirim ke backend bengkel bila " +
+                        "online (antre durable bila offline)?\n\n" +
+                        instruction.take(1200),
+                    DangerLevel.HIGH
+                )
+                if (!ok) { note("Ditolak; job tidak dibuat."); return@launch }
+                running = true
+                note("Job $type dibuat…")
+                val r = vm.remote.labEnqueueJob(type, instruction.trim())
+                running = false; refresh(); note(r.first)
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(when (tab) {
+            "Design" -> "Kirim tugas Penpot ke backend"
+            "Coding" -> "Kirim tugas OpenCode ke backend"
+            else -> "Kirim tes Playwright ke backend"
+        })
+    }
+    OutlinedButton(
+        enabled = !running && instruction.isNotBlank(),
+        onClick = {
+            scope.launch {
+                val ok = vm.gate.request(
+                    "Tim Agent Lab",
+                    "Jalankan alur tim brief→desain→kode→review→tes " +
+                        "(mode relay, rem 1200 token/agent)?\n\n" +
+                        instruction.take(1200),
+                    DangerLevel.HIGH
+                )
+                if (!ok) { note("Ditolak; alur tim tidak jalan."); return@launch }
+                running = true
+                note("Alur tim Lab jalan…")
+                val r = vm.remote.relayTeamTask("relay",
+                    "Alur Lab brief→desain→kode→review→tes untuk: " +
+                        instruction.trim())
+                running = false; refresh(); note(r.first)
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Alur tim: brief → desain → kode → review → tes") }
+
+    Text("Project workspace", style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary)
+    Field(projectName, { projectName = it }, "Nama project baru")
+    Field(projectRepo, { projectRepo = it }, "Repo URL (opsional)")
+    OutlinedButton(
+        enabled = projectName.isNotBlank(),
+        onClick = {
+            note(vm.remote.labAddProject(
+                projectName.trim(), "", projectRepo.trim()))
+            projectName = ""; projectRepo = ""; refresh()
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Tambah project (terisolasi per akun)") }
+
+    Text("Backend bengkel", style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary)
+    Field(backendLabel, { backendLabel = it }, "Label backend")
+    Field(backendUrl, { backendUrl = it },
+        "Base URL backend (mis. http://100.x.x.x:8766)")
+    OutlinedTextField(
+        value = backendToken, onValueChange = { backendToken = it },
+        label = { Text("Token backend (KeyVault, tidak ditampilkan)") },
+        visualTransformation =
+            androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        singleLine = true, modifier = Modifier.fillMaxWidth()
+    )
+    OutlinedButton(
+        onClick = {
+            note(vm.remote.labSaveBackend(
+                backendLabel.trim(), backendUrl.trim(), backendToken))
+            backendToken = ""; refresh()
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Simpan backend + token ke KeyVault") }
+    Button(
+        enabled = !running,
+        onClick = {
+            scope.launch {
+                running = true
+                note("Cek kesehatan backend + sinkron job antre…")
+                val r = vm.remote.labHealthAndSync()
+                running = false; refresh(); note(r.first)
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Cek Kesehatan + Sinkron Job") }
+
+    Text("Model router per peran", style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(
+            onClick = {
+                val roles = listOf("ux-researcher", "designer", "coder",
+                    "reviewer", "tester", "autocomplete", "embedding")
+                routerRole = roles[(roles.indexOf(routerRole) + 1) % roles.size]
+            },
+            modifier = Modifier.weight(1f)
+        ) { Text("Peran: $routerRole") }
+    }
+    Field(routerModel, { routerModel = it },
+        "Model untuk $routerRole (mis. qwen3.5:4b)")
+    OutlinedButton(
+        enabled = routerModel.isNotBlank(),
+        onClick = {
+            note(vm.remote.labSetRouter(routerRole, routerModel.trim()))
+            refresh()
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("Simpan model router") }
+
+    OutlinedButton(onClick = {
+        refresh(); note("Status Lab dimuat ulang.")
+    }, modifier = Modifier.fillMaxWidth()) { Text("Muat ulang status Lab") }
+    Card(Modifier.fillMaxWidth()) {
+        Text(snapshot, Modifier.padding(10.dp),
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -1198,7 +1609,7 @@ private fun VoiceSection(
         }
         runCatching { launcher.launch(intent) }
             .onFailure { note("STT tidak tersedia di perangkat ini.") }
-    }) { Text("🎙 Dengarkan (STT)") }
+    }) { Text("Dengarkan (STT)") }
     if (transcript.isNotBlank()) {
         Card(Modifier.fillMaxWidth()) {
             Text(transcript, Modifier.padding(10.dp))

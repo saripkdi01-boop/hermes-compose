@@ -31,7 +31,7 @@ class AuthInterceptor @Inject constructor(
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
         val key = KeyVault.getApiKeyCached(ctx)
-        val req = if (key.isNotBlank()) {
+        val req = if (key.isNotBlank() && chain.request().header("Authorization") == null) {
             chain.request().newBuilder()
                 .addHeader("Authorization", "Bearer $key")
                 .build()

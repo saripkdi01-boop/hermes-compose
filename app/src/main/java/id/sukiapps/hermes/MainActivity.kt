@@ -1,5 +1,9 @@
 package id.sukiapps.hermes
 
+import androidx.compose.foundation.border
+
+import androidx.compose.ui.draw.shadow
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -36,17 +40,17 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -118,6 +122,8 @@ import id.sukiapps.hermes.ui.history.DrawerContent
 import id.sukiapps.hermes.ui.history.HistoryViewModel
 import id.sukiapps.hermes.ui.ide.IdeScreen
 import id.sukiapps.hermes.ui.kabar.KabarScreen
+import id.sukiapps.hermes.ui.multiagent.MultiAgentScreen
+import id.sukiapps.hermes.ui.engine.EngineScreen
 import id.sukiapps.hermes.ui.keysetup.KeySetupScreen
 import id.sukiapps.hermes.ui.onboarding.OnboardingScreen
 import id.sukiapps.hermes.ui.sasaran.SasaranScreen
@@ -168,6 +174,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (intent?.getStringExtra("hermes_route") == "multiagent") {
+            pendingMultiTab.value =
+                intent.getStringExtra("hermes_multi_tab") ?: "kontak"
+        }
 
         val prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE)
         val startDestination = when {
@@ -238,8 +248,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getStringExtra("hermes_route") == "multiagent") {
+            pendingMultiTab.value =
+                intent.getStringExtra("hermes_multi_tab") ?: "kontak"
+        }
+    }
+
     companion object {
         const val MAIN_ROUTE = "main"
+
+        /** code78: deep-link notifikasi ke tab Multiagent. */
+        val pendingMultiTab = mutableStateOf<String?>(null)
     }
 }
 
@@ -311,6 +333,7 @@ private fun MainScreen(
     val chatVm: ChatViewModel = hiltViewModel(activity)
     val historyVm: HistoryViewModel = hiltViewModel(activity)
     val chatState by chatVm.state.collectAsStateWithLifecycle()
+    val pendingApproval by chatVm.pendingApproval.collectAsStateWithLifecycle()
     val backStack by innerNav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val inTabs = route in Nav.TABS
@@ -318,6 +341,14 @@ private fun MainScreen(
     // Tandai percakapan aktif di drawer.
     LaunchedEffect(chatState.convId) {
         historyVm.setActive(chatState.convId)
+    }
+
+    // code78: ketuk notifikasi multiagent membuka tab terkait.
+    val pendingMultiTab by MainActivity.pendingMultiTab
+    LaunchedEffect(pendingMultiTab) {
+        if (pendingMultiTab != null && route != Nav.MULTIAGENT) {
+            innerNav.navigate(Nav.MULTIAGENT) { launchSingleTop = true }
+        }
     }
 
     fun selectTab(tab: String) {
@@ -389,6 +420,8 @@ private fun MainScreen(
                         onStopStream = { chatVm.stopStream() },
                         onRetryTools = { chatVm.retry() },
                         onContinueTools = { chatVm.continueExploration() },
+                        pendingApproval = pendingApproval,
+                        onResolveApproval = { chatVm.resolveApproval(it) },
                         onAppsOverflow = { showAppsMenu = true }
                     )
                 }
@@ -404,7 +437,7 @@ private fun MainScreen(
                     )
                 }
             },
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = Color.Transparent
         ) { pad ->
           androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = Modifier.padding(pad)
@@ -527,8 +560,18 @@ private fun MainScreen(
                         onOpenSupport = { innerNav.navigate(Nav.SUPPORT) }
                     )
                 }
+                composable(Nav.ENGINE) { EngineScreen(onBack = { innerNav.popBackStack() }) }
                 composable(Nav.SUPPORT) {
                     SupportScreen(onBack = { innerNav.popBackStack() })
+                }
+                composable(Nav.MULTIAGENT) {
+                    MultiAgentScreen(
+                        onBack = { innerNav.popBackStack() },
+                        initialTab = MainActivity.pendingMultiTab.value ?: "kontak",
+                        onOpenSettings = { innerNav.navigate(Nav.SETTINGS) },
+                        onOpenAppearance = { innerNav.navigate(Nav.APPEARANCE) }
+                    )
+                    LaunchedEffect(Unit) { MainActivity.pendingMultiTab.value = null }
                 }
                 // v10: editor satu file jiwa dari kartu Identitas Layar Agen
                 // (route "soul/{file}" dibuat oleh soulFileRoute()).
@@ -630,7 +673,9 @@ private fun UniversalTopBar(
     onStopStream: () -> Unit,
     onRetryTools: () -> Unit,
     onContinueTools: () -> Unit = {},
-    onAppsOverflow: () -> Unit
+    onAppsOverflow: () -> Unit,
+    pendingApproval: id.sukiapps.hermes.data.audit.GateRequest? = null,
+    onResolveApproval: (Boolean) -> Unit = {}
 ) {
     // v7.4: profil bisa diedit (nama + avatar) dari header.
     val profileCtx = LocalContext.current
@@ -878,7 +923,24 @@ private fun UniversalTopBar(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .shadow(2.dp, RoundedCornerShape(999.dp), clip = false)
+            .clip(RoundedCornerShape(999.dp))
+            .background(
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+            )
+            .border(
+                1.dp,
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                    )
+                ),
+                RoundedCornerShape(999.dp)
+            )
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Kiri: ☰ + dot biru (weight sama dengan kanan -> profil tengah).
@@ -886,7 +948,11 @@ private fun UniversalTopBar(
         Box {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                ),
+                shadowElevation = 3.dp,
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
@@ -894,7 +960,7 @@ private fun UniversalTopBar(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Filled.Menu,
+                        Icons.Rounded.Menu,
                         contentDescription = "Riwayat percakapan",
                         modifier = Modifier.size(HermesIcons.glyph),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -918,18 +984,33 @@ private fun UniversalTopBar(
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
             modifier = Modifier.clickable { showProfileSheet = true }
         ) {
-            AgentAvatar(avatarPath = displayAvatar, size = 30.dp)
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
+            Box(
+                Modifier.clip(CircleShape).border(
+                    1.5.dp, MaterialTheme.colorScheme.primary, CircleShape
+                ).padding(1.5.dp)
+            ) { AgentAvatar(avatarPath = displayAvatar, size = 34.dp) }
+            Column {
                 Text(
                     text = displayName,
-                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(6.dp).clip(CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.primary, CircleShape
+                            )
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (chatState.isStreaming) "Bekerja…" else "Siap",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
@@ -940,18 +1021,18 @@ private fun UniversalTopBar(
                 // Stop hanya satu di composer; header bersih tanpa
                 // ikon pause/stop duplikat (koreksi Suki 16:08).
                 CircleTopButton(
-                    icon = Icons.Filled.CardGiftcard,
-                    desc = "Kode referral",
+                    icon = Icons.Rounded.PersonAdd,
+                    desc = "Ajak teman, kode referral",
                     onClick = onOpenReferral
                 )
             }
             Nav.APPS -> CircleTopButton(
-                icon = Icons.Filled.MoreVert,
+                icon = Icons.Rounded.MoreVert,
                 desc = "Lainnya",
                 onClick = onAppsOverflow
             )
             else -> CircleTopButton(
-                icon = Icons.Filled.Settings,
+                icon = Icons.Rounded.Settings,
                 desc = "Pengaturan",
                 onClick = onOpenSettings
             )
@@ -964,7 +1045,9 @@ private fun UniversalTopBar(
                 state = chatState,
                 onRetry = onRetryTools,
                 onContinue = onContinueTools,
-                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
+                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                pendingApproval = pendingApproval,
+                onResolveApproval = onResolveApproval
             )
         }
     }
@@ -979,7 +1062,11 @@ private fun CircleTopButton(
 ) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+        ),
+        shadowElevation = 3.dp,
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
@@ -1047,41 +1134,79 @@ private fun BottomNav(
     route: String?,
     onSelect: (String) -> Unit
 ) {
+    // Code77: kapsul aktif membungkus ikon+label utuh (sebelumnya hanya
+    // di belakang ikon, label di luar, tab tepi kepotong kontainer).
     val items = listOf(
-        Nav.CHAT to Icons.Filled.Chat to "Chat",
-        Nav.KABAR to Icons.Filled.Newspaper to "Kabar",
-        Nav.IDE to Icons.Filled.Lightbulb to "Ide",
-        Nav.SASARAN to Icons.Filled.Flag to "Sasaran",
-        Nav.APPS to Icons.Filled.GridView to "Apps"
+        Triple(Nav.CHAT, Icons.Rounded.Chat, "Chat"),
+        Triple(Nav.KABAR, Icons.Rounded.Newspaper, "Kabar"),
+        Triple(Nav.IDE, Icons.Rounded.Lightbulb, "Ide"),
+        Triple(Nav.SASARAN, Icons.Rounded.Flag, "Sasaran"),
+        Triple(Nav.APPS, Icons.Rounded.GridView, "Apps")
     )
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.background,
-        windowInsets = WindowInsets.navigationBars,
-        modifier = Modifier.height(62.dp)
+    Box(
+        Modifier
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        items.forEach { (pair, label) ->
-            val (tab, icon) = pair
-            val selected = route == tab
-            NavigationBarItem(
-                selected = selected,
-                onClick = { if (!selected) onSelect(tab) },
-                icon = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(70.dp)
+                .shadow(2.dp, RoundedCornerShape(28.dp), clip = false)
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                .border(
+                    1.dp,
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.20f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                        )
+                    ),
+                    RoundedCornerShape(28.dp)
+                )
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (tab, icon, label) ->
+                val selected = route == tab
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 5.dp)
+                        .height(54.dp)
+                        .clip(RoundedCornerShape(27.dp))
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                            else Color.Transparent
+                        )
+                        .clickable { if (!selected) onSelect(tab) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                ) {
                     Icon(
                         icon,
                         contentDescription = label,
                         modifier = Modifier.size(HermesIcons.navGlyph),
-                        tint = if (selected) MaterialTheme.colorScheme.onSurface
+                        tint = if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                },
-                label = { Text(label, fontSize = 10.sp) },
-                alwaysShowLabel = true,
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    indicatorColor = Color.Transparent
-                )
-            )
+                    Spacer(Modifier.height(HermesIcons.navIconLabelGap))
+                    Text(
+                        label,
+                        fontSize = HermesIcons.navLabelSize,
+                        letterSpacing = HermesIcons.navLabelSpacing,
+                        fontWeight = if (selected)
+                            androidx.compose.ui.text.font.FontWeight.SemiBold
+                        else androidx.compose.ui.text.font.FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

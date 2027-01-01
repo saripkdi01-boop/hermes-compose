@@ -85,6 +85,7 @@ fun ConnectorScreen(
     SettingsScaffold(
         title = "Konektor",
         onBack = onBack,
+        showTitle = false,
         snackbarHostState = snack
     ) { pad ->
         Column(
@@ -94,6 +95,13 @@ fun ConnectorScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             SettingsColumn {
+                id.sukiapps.hermes.ui.theme.HermesStoryReveal(0) {
+                    id.sukiapps.hermes.ui.theme.HermesEditorialHero(
+                        eyebrow = "Hermes Agent by SukiApps",
+                        title = "Konektor",
+                        subtitle = "Satu komando, semua beres. Token terenkripsi di KeyVault, aksi tulis selalu izin Kapten."
+                    )
+                }
                 // ---- Konektor ----
                 SectionLabel("Konektor")
                 SettingsCard {

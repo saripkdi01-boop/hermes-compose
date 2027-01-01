@@ -100,10 +100,30 @@ class _Capped(io.StringIO):
         return super().write(s)
 
 
-def _run(code, workdir, max_seconds, max_output, filename="<hermes>"):
+_SESSION = {}
+
+def reset_session():
+    _SESSION.clear()
+    return json.dumps({"ok": True, "session_vars": 0})
+
+def preview_code(code):
+    a = json.loads(analyze_code(code))
+    if not a.get("ok"):
+        return json.dumps(a)
+    a["impact"] = {
+        "file": bool(set(a["risky_calls"]) & {"open", "remove", "unlink", "rmtree"}),
+        "network": bool(set(a["risky_calls"]) & {"urlopen", "request"}) or
+                   bool(set(i.split(".")[0] for i in a["imports"]) &
+                        {"urllib", "http", "requests", "socket"}),
+        "exec": bool(set(a["risky_calls"]) & {"eval", "exec", "system", "popen"}),
+        "blocked": a["blocked_imports"],
+    }
+    return json.dumps(a)
+
+def _run(code, workdir, max_seconds, max_output, filename="<hermes>", session=False):
     os.makedirs(workdir, exist_ok=True)
     out, err = _Capped(max_output), _Capped(max_output)
-    deadline = time.monotonic() + max(1, min(int(max_seconds), 30))
+    deadline = time.monotonic() + max(1, min(int(max_seconds), 600))
     counter = [0]
 
     def tracer(frame, event, arg):
@@ -123,7 +143,12 @@ def _run(code, workdir, max_seconds, max_output, filename="<hermes>"):
         os.chdir(workdir)
         if workdir not in sys.path:
             sys.path.insert(0, workdir)
-        g = {"__name__": "__main__", "__file__": os.path.join(workdir, filename)}
+        if session:
+            g = _SESSION
+            g.setdefault("__name__", "__main__")
+            g["__file__"] = os.path.join(workdir, filename)
+        else:
+            g = {"__name__": "__main__", "__file__": os.path.join(workdir, filename)}
         sys.settrace(tracer)
         try:
             exec(compile(code, filename, "exec"), g)
@@ -149,11 +174,12 @@ def _run(code, workdir, max_seconds, max_output, filename="<hermes>"):
         "truncated": bool(out.truncated or err.truncated),
         "duration_ms": int((time.monotonic() - started) * 1000),
         "python": sys.version.split()[0],
+        "session_vars": len([k for k in _SESSION if not k.startswith("__")]),
     })
 
 
-def run_code(code, workdir, max_seconds=15, max_output=16000):
-    return _run(code, workdir, max_seconds, max_output)
+def run_code(code, workdir, max_seconds=15, max_output=16000, session=1):
+    return _run(code, workdir, max_seconds, max_output, session=bool(session))
 
 
 def run_file(path, workdir, max_seconds=15, max_output=16000):
