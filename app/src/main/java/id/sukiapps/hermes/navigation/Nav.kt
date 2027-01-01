@@ -36,6 +36,9 @@ object Nav {
     const val WALLET = "wallet"
     const val ARCHIVED = "archived_chats"
     const val AGENT_HUB = "agent_hub"
+    // code78: Multiagent + Jaringan Hermes.
+    const val MULTIAGENT = "multiagent"
+    const val ENGINE = "engine"
     // v7.5: Dukung Hermes — Traktir Kopi.
     const val SUPPORT = "support"
 

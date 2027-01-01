@@ -1,5 +1,7 @@
 package id.sukiapps.hermes.ui.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,24 +58,18 @@ object SettingsSpacing {
     val groupGap = 10.dp
     val rowHorizontal = 16.dp
     val rowVertical = 8.dp
-    val rowMinHeight = 52.dp
-    val cardRadius = 20.dp
+    val rowMinHeight = 64.dp
+    val cardRadius = 24.dp
     val sectionLabelBottom = 6.dp
     val dividerInsetWithIcon = 56.dp
     val dividerInsetNoIcon = 16.dp
 }
 
-/** Kartu grup: radius 20dp, background surface (card). */
+/** Kartu grup liquid glass code76: kaca tembus cahaya di atas backdrop blur. */
 @Composable
 fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(SettingsSpacing.cardRadius),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
-    ) {
-        Column(content = content)
+    id.sukiapps.hermes.ui.theme.HermesGlassSurface(radius = SettingsSpacing.cardRadius) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), content = content)
     }
 }
 
@@ -81,9 +77,10 @@ fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun SectionLabel(text: String) {
     Text(
-        text = text,
-        fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = SettingsSpacing.sectionLabelBottom)
     )
 }
@@ -92,11 +89,11 @@ fun SectionLabel(text: String) {
 @Composable
 fun SettingsChevron() {
     Icon(
-        imageVector = Icons.Filled.ChevronRight,
+        imageVector = Icons.Rounded.ChevronRight,
         contentDescription = null,
         modifier = Modifier
-            .size(20.dp)
-            .alpha(0.4f),
+            .size(22.dp)
+            .alpha(0.75f),
         tint = MaterialTheme.colorScheme.onSurface
     )
 }
@@ -113,14 +110,17 @@ fun SettingRow(
     subtitle: String? = null,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     dividerTop: Boolean = true,
-    dividerStart: Dp = 56.dp,
+    dividerStart: Dp = 68.dp,
     trailing: (@Composable () -> Unit)? = { SettingsChevron() },
     onClick: (() -> Unit)? = null
 ) {
     if (dividerTop) {
         HorizontalDivider(
-            modifier = Modifier.padding(start = dividerStart),
-            color = MaterialTheme.colorScheme.outline
+            // Code80: inset dua sisi — divider code79 menembus tepi
+            // kanan kartu dan panel baris terlihat bergeser.
+            modifier = Modifier.padding(start = dividerStart, end = 16.dp),
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
         )
     }
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
@@ -133,27 +133,38 @@ fun SettingRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(HermesIcons.glyph),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(HermesIcons.glyph),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
             Spacer(Modifier.width(HermesIcons.iconTextGap))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 16.sp,
+                fontSize = 15.5.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                letterSpacing = 0.2.sp,
                 color = titleColor,
-                maxLines = 2
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -171,21 +182,28 @@ fun SettingRow(
 fun SettingsScaffold(
     title: String,
     onBack: () -> Unit,
+    showTitle: Boolean = true,
     snackbarHostState: SnackbarHostState? = null,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent
+                ),
                 title = {
-                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    // Code77: layar ber-hero editorial tidak mendobel judul.
+                    if (showTitle) Text(title, style = MaterialTheme.typography.titleLarge)
                 },
                 windowInsets = WindowInsets.statusBars,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                        Icons.Filled.ArrowBack,
+                        Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Kembali",
                         modifier = Modifier.size(HermesIcons.glyph)
                     )

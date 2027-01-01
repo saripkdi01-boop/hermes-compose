@@ -23,7 +23,7 @@ class V8Code68DraftTest {
 
     @Test fun compactStripAndComposerMarkers() {
         assertTrue(src("ui/chat/ToolStatusStrip.kt").contains("widthIn(min = 0.dp"))
-        assertTrue(src("ui/chat/InputBar.kt").contains("shadowElevation = 6.dp"))
+        assertTrue(src("ui/chat/InputBar.kt").contains("shadowElevation = 2.dp")) // code82: shadow kaca maks 2dp, garis/panel tembus permukaan
         assertTrue(src("ui/chat/InputBar.kt").contains("heightIn(min = 40.dp"))
     }
 

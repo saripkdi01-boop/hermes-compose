@@ -1,12 +1,19 @@
 package id.sukiapps.hermes.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 /**
- * Tema Hermes. dark-default mengikuti preferensi legacy (K_THEME default "dark").
- * @param darkTheme null = ikuti preferensi tersimpan (di-resolve pemanggil).
+ * Tema Hermes code76 liquid glass. Backdrop gradient-mesh + orb ter-blur
+ * selalu di belakang konten; permukaan scaffold/kartu tembus cahaya di
+ * atasnya. dark-default mengikuti preferensi legacy.
  */
 @Composable
 fun HermesTheme(
@@ -14,9 +21,27 @@ fun HermesTheme(
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    // Code77: ikon status/nav bar adaptif — gelap di light (sebelumnya
+    // putih di atas krem, tidak terbaca di screenshot), terang di dark.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? android.app.Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
+    }
     MaterialTheme(
         colorScheme = colorScheme,
         typography = HermesTypography,
-        content = content
-    )
+        shapes = HermesShapes
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            HermesBackdrop(darkTheme)
+            content()
+        }
+    }
 }

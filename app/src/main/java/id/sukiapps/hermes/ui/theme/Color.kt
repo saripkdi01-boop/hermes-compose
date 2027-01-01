@@ -29,7 +29,7 @@ val AppDividerDark = Color(0x14FFFFFF) // rgba(255,255,255,0.08)
 val AppSurfaceLight = Color(0xFFF7F3EA)
 val AppCardLight = Color(0xFFFFFFFF)
 val AppHighLight = Color(0xFFEDE4D3)
-val AppTextLight = Color(0xFF000000)
+val AppTextLight = Color(0xFF17130A)
 val AppTextSecLight = Color(0xFF55555C)
 val AppDividerLight = Color(0x14000000) // rgba(0,0,0,0.08)
 
@@ -40,11 +40,11 @@ val AppDanger = Color(0xFFFF453A) // merah bahaya
 
 /** Bentuk bubble pesan user (dipulihkan 30 Des 2026). */
 val UserBubbleShape = RoundedCornerShape(
-    topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 16.dp
+    topStart = 22.dp, topEnd = 22.dp, bottomEnd = 6.dp, bottomStart = 22.dp
 )
 /** Bubble assistant padat (koreksi visual 30 Des 2026). */
 val AssistantBubbleShape = RoundedCornerShape(
-    topStart = 4.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp
+    topStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 22.dp
 )
 
 val DarkColorScheme = darkColorScheme(
@@ -53,36 +53,63 @@ val DarkColorScheme = darkColorScheme(
     primaryContainer = AppHighDark,
     onPrimaryContainer = AppTextDark,
     secondary = AppGreen,
-    onSecondary = Color.White,
+    onSecondary = Color(0xFF17181A),
+    secondaryContainer = AppHighDark,
+    onSecondaryContainer = AppTextDark,
     tertiary = AppTextSecDark,
+    tertiaryContainer = AppHighDark,
+    onTertiaryContainer = AppTextDark,
+    errorContainer = Color(0xFF4A1512),
+    onErrorContainer = Color(0xFFFFDAD6),
     error = AppDanger,
     onError = Color.White,
-    background = AppSurfaceDark,
+    background = AppSurfaceDark.copy(alpha = 0.72f),
     onBackground = AppTextDark,
-    surface = AppCardDark,
+    surface = AppCardDark.copy(alpha = 0.82f),
     onSurface = AppTextDark,
-    surfaceVariant = AppHighDark,
+    surfaceVariant = AppHighDark.copy(alpha = 0.78f),
     onSurfaceVariant = AppTextSecDark,
-    outline = AppDividerDark,
-    outlineVariant = AppDividerDark
+    outline = Color(0xFF3A3A3E),
+    outlineVariant = AppDividerDark,
+    // Code80: tanpa token ini dialog M3 jatuh ke lavender default.
+    surfaceContainer = AppCardDark,
+    surfaceContainerLow = AppSurfaceDark,
+    surfaceContainerHigh = AppHighDark,
+    surfaceContainerHighest = AppHighDark,
+    surfaceContainerLowest = AppSurfaceDark,
+    surfaceBright = AppHighDark,
+    surfaceDim = AppSurfaceDark
 )
 
 val LightColorScheme = lightColorScheme(
-    primary = AppAccent,
+    primary = Color(0xFF8A5E0E),
     onPrimary = Color.White,
     primaryContainer = AppHighLight,
     onPrimaryContainer = AppTextLight,
-    secondary = AppGreen,
+    secondary = Color(0xFF4A4E55),
     onSecondary = Color.White,
+    secondaryContainer = AppHighLight,
+    onSecondaryContainer = AppTextLight,
     tertiary = AppTextSecLight,
+    tertiaryContainer = AppHighLight,
+    onTertiaryContainer = AppTextLight,
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
     error = AppDanger,
     onError = Color.White,
-    background = AppSurfaceLight,
+    background = AppSurfaceLight.copy(alpha = 0.72f),
     onBackground = AppTextLight,
-    surface = AppCardLight,
+    surface = AppCardLight.copy(alpha = 0.84f),
     onSurface = AppTextLight,
-    surfaceVariant = AppHighLight,
+    surfaceVariant = AppHighLight.copy(alpha = 0.80f),
     onSurfaceVariant = AppTextSecLight,
-    outline = AppDividerLight,
-    outlineVariant = AppDividerLight
+    outline = Color(0xFFC9BFA9),
+    outlineVariant = AppDividerLight,
+    surfaceContainer = Color(0xFFFCF7EC),
+    surfaceContainerLow = AppSurfaceLight,
+    surfaceContainerHigh = AppHighLight,
+    surfaceContainerHighest = AppHighLight,
+    surfaceContainerLowest = Color.White,
+    surfaceBright = Color.White,
+    surfaceDim = AppHighLight
 )
