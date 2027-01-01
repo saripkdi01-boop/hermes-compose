@@ -1,5 +1,9 @@
 package id.sukiapps.hermes.ui.chat
 
+import androidx.compose.foundation.border
+
+import androidx.compose.ui.draw.shadow
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -46,9 +50,15 @@ fun TypingIndicator(
     )
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .shadow(4.dp, RoundedCornerShape(999.dp), clip = false)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                RoundedCornerShape(999.dp)
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -86,7 +96,7 @@ fun BouncingDots(
         repeat(3) { i ->
             val dy by transition.animateFloat(
                 initialValue = 0f,
-                targetValue = -4f,
+                targetValue = -6f,
                 animationSpec = infiniteRepeatable(
                     animation = tween(380, delayMillis = i * 130),
                     repeatMode = RepeatMode.Reverse
@@ -95,7 +105,7 @@ fun BouncingDots(
             )
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(7.dp)
                     .offset(y = dy.dp)
                     .background(color, CircleShape)
             )

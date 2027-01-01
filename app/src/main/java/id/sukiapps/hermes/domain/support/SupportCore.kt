@@ -13,7 +13,7 @@ import java.net.URI
  */
 object SupportCore {
 
-    const val TITLE = "Dukung Hermes ☕"
+    const val TITLE = "Dukung Hermes"
     const val BODY =
         "Traktir kopi untuk developer-nya. Hermes tetap gratis, " +
             "dukunganmu membantu server, riset, dan pengembangan " +

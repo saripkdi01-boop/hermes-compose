@@ -41,7 +41,7 @@ class BuiltinToolsAndTableTest {
                 "dynamic_tool_run", "browser_extract", "browser_backend",
                 "self_upgrade_plan", "self_upgrade_execute", "self_upgrade_status",
                 "self_upgrade_rollback", "research_collect", "research_export",
-                "research_recheck", "manus_task", "a2a_card"
+                "research_recheck", "manus_task", "a2a_card", "shell_run", "js_run", "sql_run", "subagent_parallel", "a2a_fanout", "checkpoint_save", "checkpoint_resume", "observability_status", "browser_verify", "subagent_full", "relay_broadcast", "a2a_send", "a2a_inbox", "a2a_ack", "account_list", "account_switch", "team_task", "account_add", "agent_list", "group_create", "group_list", "broadcast", "quota_status", "quota_update", "notebook_list", "notebook_save", "notebook_delete", "shortcut_list", "shortcut_save", "shortcut_use", "isolated_site_list", "isolated_site_add", "api_agent_list", "api_agent_add", "sync_status", "activity_list", "share_file", "design_brief", "design_analyze", "penpot_task", "code_task", "ui_test", "model_status", "project_status"
             ),
             registry.names()
         )

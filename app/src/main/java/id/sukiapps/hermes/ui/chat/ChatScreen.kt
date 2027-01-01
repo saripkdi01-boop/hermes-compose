@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -117,10 +118,60 @@ fun ChatScreen(
     val ctx = LocalContext.current
     val state by chatVm.state.collectAsStateWithLifecycle()
     val attachments by chatVm.attachmentsFlow.collectAsStateWithLifecycle()
+    val pendingApproval by chatVm.pendingApproval.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
     // v10 (revisi): input adalah state lokal tab (retention per tab).
     var input by remember { mutableStateOf("") }
+    // code81: draft atomik per percakapan + riwayat undo/redo composer.
+    val editHistory = remember {
+        id.sukiapps.hermes.domain.chat.ComposerEngine.EditHistory()
+    }
+    var historyTick by remember { mutableStateOf(0) }
+    val draftDir = remember { java.io.File(ctx.filesDir, "hermes-drafts") }
+    var draftLoadedFor by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(state.convId) {
+        if (draftLoadedFor != state.convId) {
+            draftLoadedFor = state.convId
+            val restored = id.sukiapps.hermes.domain.chat.ComposerEngine
+                .loadDraft(draftDir, "conv-" + state.convId)
+            if (restored.isNotBlank() && input.isBlank()) input = restored
+        }
+    }
+    LaunchedEffect(input, state.convId) {
+        if (draftLoadedFor == state.convId) {
+            kotlinx.coroutines.delay(600)
+            id.sukiapps.hermes.domain.chat.ComposerEngine
+                .saveDraft(draftDir, "conv-" + state.convId, input)
+        }
+    }
+    // code81: saran /shortcut dan @agen dari mesin composer.
+    val composerNames = remember {
+        runCatching {
+            val store = id.sukiapps.hermes.domain.multiagent.MultiAgentStore(
+                java.io.File(ctx.filesDir, "hermes-runtime")
+            )
+            store.shortcuts().map { "/" + it.trigger } to
+                id.sukiapps.hermes.domain.relay.RelayBus(
+                    java.io.File(ctx.filesDir, "hermes-runtime")
+                ).agents().map { it.name }
+        }.getOrDefault(emptyList<String>() to emptyList())
+    }
+    val suggestions = remember(input, composerNames) {
+        val last = input.substringAfterLast(' ').substringAfterLast('\n')
+        when {
+            last.startsWith("/") && last.length >= 1 && !input.contains(' ') ->
+                id.sukiapps.hermes.domain.chat.ComposerEngine
+                    .searchMentions(last.removePrefix("/"),
+                        composerNames.first.map { it.removePrefix("/") })
+                    .map { "/" + it }
+            last.startsWith("@") ->
+                id.sukiapps.hermes.domain.chat.ComposerEngine
+                    .searchMentions(last, composerNames.second)
+                    .map { "@" + it }
+            else -> emptyList()
+        }
+    }
     var editingMsg by remember { mutableStateOf<UiMessage?>(null) }
     var editText by remember { mutableStateOf("") }
     var showWebInput by remember { mutableStateOf(false) }
@@ -277,7 +328,7 @@ fun ChatScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
@@ -315,13 +366,17 @@ fun ChatScreen(
                 }
             }
             val lastUserId = all.lastOrNull { it.role == "user" }?.id
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val chatViewportHeight = maxHeight
             LazyColumn(
                 state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 72.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp, top = 8.dp),
+                // Code82: anchor atas; sedikit pesan mulai wajar dari
+                // atas, riwayat panjang di-scroll ke bawah oleh
+                // auto-scroll. Anchor bawah code80 memindah void ke atas.
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 0.dp)
+                    .padding(horizontal = 12.dp, vertical = 0.dp)
             ) {
                 itemsIndexed(all, key = { _, m -> m.id }) { index, m ->
                     // v10: grouping — sender sama & selisih < 60 detik.
@@ -336,6 +391,32 @@ fun ChatScreen(
                         all.lastOrNull { it.role == "assistant" }?.id == m.id
                     // v10: animasi slide-up + fade, sekali per id.
                     val animate = animatedIds.add(m.id)
+                    // Code77: pemisah waktu kecil bila jeda > 30 menit,
+                    // spacing bubble rapat (sebelumnya ruang tengah mati).
+                    if (prev != null && id.sukiapps.hermes.domain.chat.ChatLayoutCore
+                            .shouldShowTimeSeparator(prev.role, m.role, prev.createdAt, m.createdAt)
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) {
+                            Surface(
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                )
+                            ) {
+                                Text(
+                                    SimpleDateFormat("EEE, d MMM · HH.mm", Locale("id", "ID"))
+                                        .format(Date(m.createdAt)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
                     EnterAnimation(animate = animate) {
                         MessageBubble(
                             message = m,
@@ -343,6 +424,7 @@ fun ChatScreen(
                             isSpeaking = speakingId == m.id && tts.isSpeaking,
                             topConnected = topConnected,
                             bottomConnected = bottomConnected,
+                            actionsVisible = id.sukiapps.hermes.domain.chat.ChatLayoutCore.actionsVisible(state.isStreaming, m.role, all.lastOrNull { it.role == "assistant" }?.id == m.id),
                             highlighted = highlightedId == m.id,
                             quoteSenderName = m.replyToId?.let { qid ->
                                 byId[qid]?.let {
@@ -373,8 +455,8 @@ fun ChatScreen(
                             onRetrySend = { chatVm.retrySend() },
                             onQuoteTap = { qid -> jumpToMessage(qid) },
                             modifier = Modifier.padding(
-                                top = if (topConnected) 1.dp else 2.dp,
-                                bottom = if (bottomConnected) 1.dp else 2.dp
+                                top = if (topConnected) 1.dp else 3.dp,
+                                bottom = if (bottomConnected) 1.dp else 3.dp
                             )
                         )
                     }
@@ -384,11 +466,90 @@ fun ChatScreen(
                 state.contextNote?.let { note ->
                     item(key = "context_note") {
                         Text(
-                            text = "ℹ $note",
+                            text = note,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
+                    }
+                }
+                val staleNotice = state.staleRunNotice
+                if (!state.isStreaming && staleNotice != null) {
+                    item(key = "stale_run") {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    staleNotice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                androidx.compose.material3.TextButton(
+                                    onClick = { chatVm.retry() }
+                                ) { Text("Ulangi", maxLines = 1, softWrap = false) }
+                                androidx.compose.material3.TextButton(
+                                    onClick = { chatVm.dismissStaleNotice() }
+                                ) { Text("Tutup", maxLines = 1, softWrap = false) }
+                            }
+                        }
+                    }
+                }
+                pendingApproval?.let { req ->
+                    item(key = "approval_card") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                        ) {
+                            Column(Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val approvalSummary = id.sukiapps.hermes.domain.runtime
+                                    .ApprovalSummarizer.summarize(req.type, req.detail)
+                                Text(
+                                    approvalSummary.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    approvalSummary.action + " · " +
+                                        approvalSummary.target + " · " +
+                                        approvalSummary.kind + ". " +
+                                        approvalSummary.explanation,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    "Risiko ${req.level.name} · batas keputusan 2 menit, " +
+                                        "lewat itu otomatis ditolak.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = { chatVm.resolveApproval(false) },
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) { Text("Tolak", maxLines = 1, softWrap = false) }
+                                    androidx.compose.material3.Button(
+                                        onClick = { chatVm.resolveApproval(true) },
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) { Text("Setujui", maxLines = 1, softWrap = false) }
+                                }
+                            }
+                        }
                     }
                 }
                 if (state.isStreaming) {
@@ -396,9 +557,13 @@ fun ChatScreen(
                         if (state.streamingText.isEmpty()) {
                             // v10: typing indicator bubble abu oval "•••".
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.padding(vertical = 4.dp)
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                                ),
+                                shadowElevation = 3.dp,
+                                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp, start = 4.dp, end = 4.dp)
                             ) {
                                 BouncingDots(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -426,9 +591,13 @@ fun ChatScreen(
                 if (state.upinBusy) {
                     item(key = "upin_typing") {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.padding(vertical = 4.dp)
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                            ),
+                            shadowElevation = 3.dp,
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
                         ) {
                             BouncingDots(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -443,7 +612,7 @@ fun ChatScreen(
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shadowElevation = 4.dp,
+                    shadowElevation = 2.dp,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 12.dp, bottom = 10.dp)
@@ -487,12 +656,21 @@ fun ChatScreen(
                             ) {
                                 Text(
                                     text = (when (a.kind) {
-                                        AttachmentItem.Kind.IMAGE -> "🖼 "
-                                        AttachmentItem.Kind.VIDEO -> "🎬 "
-                                        AttachmentItem.Kind.AUDIO -> "🎙 "
-                                        AttachmentItem.Kind.TEXT -> "📄 "
-                                        AttachmentItem.Kind.FILE -> "📎 "
-                                    }) + a.name.take(20),
+                                        AttachmentItem.Kind.IMAGE -> "Foto · "
+                                        AttachmentItem.Kind.VIDEO -> "Video · "
+                                        AttachmentItem.Kind.AUDIO -> "Audio · "
+                                        AttachmentItem.Kind.TEXT -> "Teks · "
+                                        AttachmentItem.Kind.FILE -> "File · "
+                                    }) + a.name.take(20) +
+                                        // code81: peringatan ukuran dari mesin composer.
+                                        when (id.sukiapps.hermes.domain.chat.ComposerEngine
+                                            .attachmentWarning(a.size, a.kind.name)) {
+                                            2 -> " · sangat besar " +
+                                                (a.size / 1024 / 1024) + " MB"
+                                            1 -> " · besar " +
+                                                (a.size / 1024 / 1024) + " MB"
+                                            else -> ""
+                                        },
                                     style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -515,7 +693,20 @@ fun ChatScreen(
 
             InputBar(
                 input = input,
-                onInputChange = { input = it },
+                onInputChange = {
+                    input = it
+                    editHistory.push(it)
+                    historyTick++
+                },
+                suggestions = suggestions,
+                onSuggestion = { s ->
+                    input = if (s.startsWith("/")) s + " " else
+                        input.dropLastWhile { !it.isWhitespace() } + s + " "
+                },
+                canUndo = historyTick >= 0 && editHistory.canUndo,
+                canRedo = historyTick >= 0 && editHistory.canRedo,
+                onUndo = { input = editHistory.undo(); historyTick++ },
+                onRedo = { input = editHistory.redo(); historyTick++ },
                 onSend = {
                     chatVm.send(input)
                     input = ""
@@ -632,7 +823,7 @@ fun ChatScreen(
     }
     state.queuedText?.let { queued ->
         Text(
-            "Antre setelah selesai: \"$queued\"",
+            "Pesan antre — dijawab setelah tugas berjalan selesai: \"$queued\"",
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
         )
@@ -901,10 +1092,12 @@ private fun EnterAnimation(
         return
     }
     val alpha = remember { Animatable(0f) }
-    val dy = remember { Animatable(12f) }
+    val dy = remember { Animatable(28f) }
     LaunchedEffect(Unit) {
-        launch { alpha.animateTo(1f, tween(180)) }
-        launch { dy.animateTo(0f, tween(180)) }
+        launch { alpha.animateTo(1f, tween(240)) }
+        launch { dy.animateTo(0f, androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) }
     }
     Box(
         modifier = modifier.graphicsLayer {

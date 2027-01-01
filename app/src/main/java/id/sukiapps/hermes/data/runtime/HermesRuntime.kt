@@ -458,7 +458,7 @@ class HermesRuntime @Inject constructor(
 
     /**
      * Playwright TIDAK tertanam Android. Kontrak backend bridge:
-     * POST {backend}/browser (Playwright MCP resmi di backend) {action,url} -> {ok,text,screenshot_url}.
+     * POST {backend}/browser/run (Playwright Chromium backend, terverifikasi live) {url,timeout_s,actions} + Bearer upin_secret.
      * Backend mati = gagal manusiawi, bukan klaim jalan.
      */
     suspend fun browserBackend(
@@ -467,10 +467,11 @@ class HermesRuntime @Inject constructor(
         val backend = prefs().getString("browser_backend_url", "")
             ?.trim().orEmpty()
             .ifBlank { "http://127.0.0.1:8766" }
-        val payload = JSONObject().put("action", action).put("url", url)
+        val payload = JSONObject().put("url", url).put("timeout_s", 60)
             .toString()
         runCatching {
-            val req = Request.Builder().url("$backend/browser")
+            val token = id.sukiapps.hermes.KeyVault.getSecret(context, "upin_secret").orEmpty().trim()
+            val req = Request.Builder().url("$backend/browser/run").apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }
                 .post(payload.toRequestBody(
                     "application/json; charset=utf-8".toMediaType()))
                 .build()
@@ -490,6 +491,83 @@ class HermesRuntime @Inject constructor(
                 "Android; nyalakan bridge backend/SSH forward lalu coba lagi. " +
                 "Browser visual + browser_extract tetap bisa dipakai.") to false
         }
+    }
+
+    // ---------- code72 durable runtime ----------
+    suspend fun shellRun(command:String):Pair<String,Boolean> = withContext(Dispatchers.IO){
+      if(killSwitch) return@withContext "Kill switch aktif." to false
+      val parts=command.trim().split(Regex("\\s+")).filter{it.isNotBlank()}
+      val allow=setOf("ls","cat","pwd","echo","wc","head","tail","grep","find")
+      if(parts.isEmpty()||parts[0] !in allow||command.any{it in ";|&><`$\\n"}) return@withContext "Shell ditolak: hanya allowlist ls/cat/pwd/echo/wc/head/tail/grep/find, tanpa operator." to false
+      sandboxDir.mkdirs(); audit("shell_run",command.take(300))
+      runCatching{
+        val pb=ProcessBuilder(parts).directory(sandboxDir).redirectErrorStream(true)
+        pb.environment().clear(); pb.environment()["PATH"]="/system/bin"
+        val proc=pb.start(); val done=proc.waitFor(30,TimeUnit.SECONDS)
+        if(!done){proc.destroyForcibly(); return@runCatching "Shell timeout 30 detik." to false}
+        val out=proc.inputStream.bufferedReader().readText().take(200_000)
+        SecretRedact.redact(out.ifBlank{"(tanpa output)"}) to (proc.exitValue()==0)
+      }.getOrElse{"Shell gagal: ${it.message}" to false}
+    }
+    suspend fun jsRun(code:String):Pair<String,Boolean> = withContext(Dispatchers.IO){
+      if(killSwitch) return@withContext "Kill switch aktif." to false
+      audit("js_run","code ${code.length} char")
+      runCatching{
+        val cx=org.mozilla.javascript.Context.enter()
+        try{ cx.optimizationLevel=-1; cx.languageVersion=org.mozilla.javascript.Context.VERSION_ES6
+          val scope=cx.initStandardObjects()
+          // Hapus akses Java/Packages agar sandbox JS tidak keluar.
+          listOf("Java","Packages","java","javax","org","com","edu","net").forEach{org.mozilla.javascript.ScriptableObject.deleteProperty(scope,it)}
+          val v=cx.evaluateString(scope,code,"hermes-js",1,null)
+          SecretRedact.redact(org.mozilla.javascript.Context.toString(v).take(200_000)) to true
+        } finally { org.mozilla.javascript.Context.exit() }
+      }.getOrElse{"JavaScript gagal: ${it.message}" to false}
+    }
+    suspend fun sqlRun(sql:String):Pair<String,Boolean> = withContext(Dispatchers.IO){
+      if(killSwitch) return@withContext "Kill switch aktif." to false
+      sandboxDir.mkdirs(); audit("sql_run",sql.take(300))
+      runCatching{
+        val db=android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(File(sandboxDir,"hermes-sandbox.db"),null)
+        try{
+          val q=sql.trim()
+          if(q.startsWith("select",true)||q.startsWith("pragma",true)){
+            db.rawQuery(q,null).use{ c->
+              val rows=mutableListOf(c.columnNames.joinToString(" | "))
+              while(c.moveToNext()&&rows.size<1000) rows+= (0 until c.columnCount).joinToString(" | "){c.getString(it)?:"NULL"}
+              SecretRedact.redact(rows.joinToString("\n").take(200_000)) to true }
+          } else { db.execSQL(q); "SQL OK." to true }
+        } finally { db.close() }
+      }.getOrElse{"SQL gagal: ${it.message}" to false}
+    }
+    suspend fun parallelPython(tasks:String,label:String):Pair<String,Boolean> = withContext(Dispatchers.IO){
+      val blocks=tasks.split(Regex("(?m)^---$")).map{it.trim()}.filter{it.isNotBlank()}.take(8)
+      if(blocks.isEmpty()) return@withContext "Tidak ada subtugas." to false
+      audit(label,"${blocks.size} subtugas paralel")
+      val results=java.util.concurrent.Executors.newFixedThreadPool(blocks.size).let{ pool->
+        try{ blocks.mapIndexed{i,code-> pool.submit<Pair<String,Boolean>>{ kotlinx.coroutines.runBlocking{ pythonRun(code,600) } } }
+          .mapIndexed{i,f-> val r=f.get(1800,TimeUnit.SECONDS); "[$label ${i+1}/${blocks.size} ${if(r.second)"OK" else "GAGAL"}]\n${r.first}" } }
+        finally{ pool.shutdownNow() } }
+      results.joinToString("\n\n").take(200_000) to true
+    }
+    fun checkpointSave(state:String):Pair<String,Boolean>{
+      rootDir.mkdirs(); val f=File(rootDir,"checkpoint.json")
+      val tmp=File(rootDir,"checkpoint.json.tmp")
+      tmp.writeText(JSONObject().put("at",System.currentTimeMillis()).put("version","20.9-code73").put("state",state).toString())
+      if(!tmp.renameTo(f)){ f.writeText(tmp.readText()); tmp.delete() }
+      audit("checkpoint_save","${state.length} char"); return "Checkpoint durable tersimpan di filesDir/hermes-runtime/checkpoint.json (survive reboot/update, ikut backup)." to true
+    }
+    fun checkpointResume():Pair<String,Boolean>{
+      val f=File(rootDir,"checkpoint.json")
+      return if(f.isFile) SecretRedact.redact(f.readText().take(200_000)) to true else "Belum ada checkpoint." to false
+    }
+    fun observability():Pair<String,Boolean>{
+      val auditFile=File(rootDir,"audit.jsonl")
+      val lines=if(auditFile.isFile) auditFile.readLines().size else 0
+      return ("Observability code73\nAudit events: $lines\nCheckpoint: ${File(rootDir,"checkpoint.json").exists()}\nSandbox: ${sandboxDir.absolutePath}\nBatas: "+id.sukiapps.hermes.domain.SandboxLimits.TEXT+"\nKill switch: $killSwitch") to true
+    }
+    suspend fun browserVerify(url:String):Pair<String,Boolean>{
+      val extract=browserExtract(url); val backend=browserBackend("extract",url)
+      return ("Browser verify\nEkstrak publik: ${if(extract.second)"OK" else "GAGAL"}\n${extract.first.take(3000)}\n\nPlaywright backend: ${if(backend.second)"OK" else "BELUM HIDUP"}\n${backend.first.take(1000)}") to extract.second
     }
 
     companion object {

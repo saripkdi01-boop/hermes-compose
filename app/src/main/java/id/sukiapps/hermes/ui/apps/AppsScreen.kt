@@ -21,12 +21,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Audiotrack
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,10 +65,10 @@ import id.sukiapps.hermes.util.FileUtil
 private fun iconFor(name: String): ImageVector {
     val e = name.substringAfterLast('.', "").lowercase()
     return when {
-        e in listOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic") -> Icons.Filled.Image
-        e in listOf("mp4", "mkv", "webm", "3gp", "mov") -> Icons.Filled.Movie
-        e in listOf("mp3", "wav", "ogg", "m4a", "flac", "aac") -> Icons.Filled.Audiotrack
-        else -> Icons.Filled.Description
+        e in listOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic") -> Icons.Rounded.Image
+        e in listOf("mp4", "mkv", "webm", "3gp", "mov") -> Icons.Rounded.Movie
+        e in listOf("mp3", "wav", "ogg", "m4a", "flac", "aac") -> Icons.Rounded.Audiotrack
+        else -> Icons.Rounded.Description
     }
 }
 
@@ -99,7 +100,7 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
         if (uri != null) vm.addFile(uri)
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = androidx.compose.ui.graphics.Color.Transparent) { pad ->
         Column(
             modifier = Modifier
                 .padding(pad)
@@ -144,7 +145,7 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Icon(
-                        Icons.Filled.Add,
+                        Icons.Rounded.Add,
                         contentDescription = "Tambah file",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -155,11 +156,12 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "Belum ada file. Ketuk + untuk menambah.",
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(32.dp)
+                    id.sukiapps.hermes.ui.theme.HermesEmptyState(
+                        title = "Belum ada file",
+                        message = "Artefak dan media hasil kerja Hermes akan berkumpul di sini.",
+                        actionLabel = "Tambah file",
+                        onAction = { picker.launch("*/*") },
+                        icon = Icons.Rounded.FolderOpen
                     )
                 }
             } else {
@@ -268,7 +270,7 @@ private fun ArtifactRow(
         Box {
             IconButton(onClick = { menuOpen = true }) {
                 Icon(
-                    Icons.Filled.MoreVert,
+                    Icons.Rounded.MoreVert,
                     contentDescription = "Aksi",
                     tint = cs.onSurfaceVariant
                 )

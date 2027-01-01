@@ -1,5 +1,11 @@
 package id.sukiapps.hermes.ui.chat
 
+import androidx.compose.foundation.border
+
+import androidx.compose.foundation.background
+
+import androidx.compose.ui.draw.shadow
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,18 +22,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Forward
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Reply
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Forward
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Reply
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -86,6 +92,7 @@ fun MessageBubble(
     quoteSenderName: String? = null,
     showSendError: Boolean = false,
     streamingCursor: Boolean = false,
+    actionsVisible: Boolean = true,
     onRetry: () -> Unit = {},
     onReply: () -> Unit = {},
     onRemind: () -> Unit = {},
@@ -147,17 +154,29 @@ fun MessageBubble(
                             modifier = Modifier.padding(bottom = 2.dp)
                         )
                     }
-                Surface(
-                    shape = UserBubbleShape,
-                    color = MaterialTheme.colorScheme.primary,
+                Box(
                     modifier = Modifier
+                        .shadow(4.dp, UserBubbleShape, clip = false)
+                        .clip(UserBubbleShape)
+                        // Code77: warna solid — gradasi alpha code76
+                        // meninggalkan garis horizontal samar di tengah teks.
+                        .background(MaterialTheme.colorScheme.primary)
+                        .border(
+                            1.dp,
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f),
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                )
+                            ),
+                            UserBubbleShape
+                        )
                         .combinedClickable(
                             onClick = {},
                             onLongClick = { menuOpen = true }
                         )
-                        .clip(UserBubbleShape)
                 ) {
-                    Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         AttachmentSummary(message)
                         if (userHasTable) {
                             MarkdownText(
@@ -209,7 +228,11 @@ fun MessageBubble(
         // ---- Pesan assistant: flat ala Muse, tanpa bubble ----
         Surface(
             shape = AssistantBubbleShape,
-            color = MaterialTheme.colorScheme.surface,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            ),
+            shadowElevation = 1.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(end = Adaptive.assistantEndPaddingDp(widthDp).dp)
@@ -217,7 +240,7 @@ fun MessageBubble(
                 .clip(AssistantBubbleShape)
         ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             if (!topConnected) Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
@@ -227,7 +250,7 @@ fun MessageBubble(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
+                            imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             modifier = Modifier.size(12.dp),
                             tint = MaterialTheme.colorScheme.primary
@@ -299,6 +322,7 @@ fun MessageBubble(
                     onSelect = { onOptionSelect(message.options[it]) }
                 )
             }
+            if (!streamingCursor && actionsVisible) {
             Spacer(Modifier.height(2.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -309,8 +333,8 @@ fun MessageBubble(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = if (isSpeaking) Icons.Filled.VolumeOff
-                        else Icons.Filled.VolumeUp,
+                        imageVector = if (isSpeaking) Icons.Rounded.VolumeOff
+                        else Icons.Rounded.VolumeUp,
                         contentDescription = if (isSpeaking) "Hentikan bacaan"
                         else "Bacakan pesan",
                         modifier = Modifier.size(18.dp),
@@ -325,7 +349,7 @@ fun MessageBubble(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ContentCopy,
+                        imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = "Salin jawaban",
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -337,7 +361,7 @@ fun MessageBubble(
                         modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Refresh,
+                            imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Buat ulang jawaban",
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -348,6 +372,7 @@ fun MessageBubble(
                     Spacer(Modifier.weight(1f))
                     ReactionBadge(reaction = message.reaction)
                 }
+            }
             }
             if (timeLabel != null && !bottomConnected) {
                 Text(
@@ -392,12 +417,12 @@ fun MessageBubble(
         }
         DropdownMenuItem(
             text = { Text("Balas") },
-            leadingIcon = { Icon(Icons.Filled.Reply, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Rounded.Reply, contentDescription = null) },
             onClick = { menuOpen = false; onReply() }
         )
         DropdownMenuItem(
             text = { Text("Salin") },
-            leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
             onClick = {
                 menuOpen = false
                 clipboard.setText(AnnotatedString(message.content))
@@ -406,12 +431,12 @@ fun MessageBubble(
         )
         DropdownMenuItem(
             text = { Text("Pilih teks") },
-            leadingIcon = { Icon(Icons.Filled.TextFields, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Rounded.TextFields, contentDescription = null) },
             onClick = { menuOpen = false; selectOpen = true }
         )
         DropdownMenuItem(
             text = { Text("Bagikan") },
-            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
             onClick = {
                 menuOpen = false
                 try {
@@ -436,25 +461,25 @@ fun MessageBubble(
         )
         DropdownMenuItem(
             text = { Text("Teruskan") },
-            leadingIcon = { Icon(Icons.Filled.Forward, contentDescription = null) },
+            leadingIcon = { Icon(Icons.Rounded.Forward, contentDescription = null) },
             onClick = { menuOpen = false; onForward() }
         )
         if (isUser) {
             DropdownMenuItem(
                 text = { Text("Edit & kirim ulang") },
-                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                 onClick = { menuOpen = false; onEdit() }
             )
             DropdownMenuItem(
                 text = { Text("Hapus") },
-                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                 onClick = { menuOpen = false; deleteOpen = true }
             )
         }
         if (!isUser && isLastAssistant) {
             DropdownMenuItem(
                 text = { Text("Buat ulang jawaban") },
-                leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
                 onClick = { menuOpen = false; onRegenerate() }
             )
         }
@@ -499,7 +524,7 @@ private fun AttachmentSummary(message: UiMessage) {
     if (message.attachmentSummary == null) return
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Filled.Description,
+            imageVector = Icons.Rounded.Description,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant

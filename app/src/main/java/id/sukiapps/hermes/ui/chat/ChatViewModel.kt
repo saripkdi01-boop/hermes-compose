@@ -113,7 +113,9 @@ data class ChatUiState(
     val browseOfferUrl: String? = null,
     // v7.4 steering: pesan sela menunggu pilihan + antrean.
     val steerPendingText: String? = null,
-    val queuedText: String? = null
+    val queuedText: String? = null,
+    // Code80: run basi/terhenti ditandai jujur + tombol Ulangi.
+    val staleRunNotice: String? = null
     // 14.22: Mode Agen lama (agentMode/agentStatus + runAgentSession)
     // DIHAPUS — satu-satunya Mode Agen kini saklar di ChatScreen yang
     // mengarah ke mesin agen tunggal (ManusViewModel.submitAndRun).
@@ -184,6 +186,37 @@ class ChatViewModel @Inject constructor(
     val attachmentsFlow: StateFlow<List<AttachmentItem>> = _attachmentsFlow.asStateFlow()
 
     private var streamJob: Job? = null
+    // Code80 watchdog run: heartbeat token/tool event + persisten.
+    private var watchdogJob: Job? = null
+    @Volatile private var lastRunActivityAt = 0L
+    private var lastHeartbeatWriteAt = 0L
+    private var staleNoticeConvId = -1L
+    private val runPrefs by lazy {
+        appCtx.getSharedPreferences("hermes_run_watchdog", Context.MODE_PRIVATE)
+    }
+    private fun markRunActivity(convId: Long) {
+        val now = System.currentTimeMillis()
+        lastRunActivityAt = now
+        if (now - lastHeartbeatWriteAt > 10_000L) {
+            lastHeartbeatWriteAt = now
+            runPrefs.edit().putLong("convId", convId)
+                .putLong("lastActivityAt", now).apply()
+        }
+    }
+    private fun clearRunHeartbeat() {
+        watchdogJob?.cancel(); watchdogJob = null
+        runPrefs.edit().clear().apply()
+    }
+    /** Code80: kartu izin nyata di chat (aksi/target/Setujui/Tolak). */
+    val pendingApproval: StateFlow<id.sukiapps.hermes.data.audit.GateRequest?> =
+        gate.pending
+    fun resolveApproval(granted: Boolean) {
+        gate.pending.value?.let { gate.resolve(it, granted, false) }
+    }
+    fun dismissStaleNotice() {
+        staleNoticeConvId = -1L
+        _state.update { it.copy(staleRunNotice = null) }
+    }
     private val generation =
         id.sukiapps.hermes.domain.runtime.GenerationToken()
     @Volatile private var activeGeneration = 0L
@@ -201,7 +234,42 @@ class ChatViewModel @Inject constructor(
         _state.update {
             it.copy(model = prefs.model, persona = prefs.persona, toolSupport = prefs.toolSupport(prefs.model))
         }
+        // Code80: heartbeat run dari proses lama = run Terhenti.
+        val startedAt = runPrefs.getLong("startedAt", 0L)
+        val notice = id.sukiapps.hermes.domain.runtime.RunWatchdog.recoveredNotice(
+            startedAt, runPrefs.getLong("lastActivityAt", 0L),
+            System.currentTimeMillis()
+        )
+        if (notice != null) {
+            staleNoticeConvId = runPrefs.getLong("convId", prefs.currentConvId)
+            _state.update { it.copy(staleRunNotice = notice, sendFailed = true) }
+        }
+        runPrefs.edit().clear().apply()
         openConversation(prefs.currentConvId)
+        // Izin diputuskan -> status kapsul maju dari "Menunggu izin"
+        // ke menjalankan, tidak membeku (bug screenshot 09.02).
+        viewModelScope.launch {
+            var hadPending = false
+            gate.pending.collect { req ->
+                if (req != null) {
+                    hadPending = true
+                    markRunActivity(_state.value.convId)
+                } else if (hadPending) {
+                    hadPending = false
+                    markRunActivity(_state.value.convId)
+                    if (_state.value.isStreaming) {
+                        _state.update { s ->
+                            s.copy(toolEvents = s.toolEvents.map { e ->
+                                if (e.phase == "APPROVAL") e.copy(
+                                    phase = "RUNNING",
+                                    summary = "Izin diputuskan, menjalankan aksi…"
+                                ) else e
+                            })
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fun refreshSettings() {
@@ -210,6 +278,7 @@ class ChatViewModel @Inject constructor(
 
     /** Buka percakapan; -1 = baru (belum disimpan sampai pesan pertama). */
     fun openConversation(convId: Long) {
+        if (convId != staleNoticeConvId) dismissStaleNotice()
         stopStream()
         collectJob?.cancel()
         if (convId <= 0) {
@@ -320,8 +389,18 @@ class ChatViewModel @Inject constructor(
     private val sendInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
     fun send(text: String) {
-        val prompt = text.trim()
+        // code78: prompt shortcut /trigger diekspansi dari database multiagent.
+        val prompt = runCatching {
+            val store = id.sukiapps.hermes.domain.multiagent.MultiAgentStore(
+                java.io.File(appCtx.filesDir, "hermes-runtime")
+            )
+            id.sukiapps.hermes.domain.chat.ComposerEngine.expandShortcut(
+                text.trim(),
+                store.shortcuts().map { it.trigger to it.body }
+            )
+        }.getOrDefault(text.trim())
         if (prompt.isEmpty() && attachments.isEmpty()) return
+        dismissStaleNotice()
         if (_state.value.isStreaming) {
             // Steering: jangan tolak diam-diam; tawarkan sela/antre/batal.
             _state.update { it.copy(steerPendingText = prompt) }
@@ -346,6 +425,7 @@ class ChatViewModel @Inject constructor(
 
     /** Kirim ulang: jawaban baru untuk pesan user terakhir (tanpa duplikat). */
     fun regenerate() {
+        dismissStaleNotice()
         val s = _state.value
         if (s.isStreaming || s.convId <= 0) return
         val lastUser = s.messages.lastOrNull { it.role == "user" } ?: return
@@ -391,6 +471,7 @@ class ChatViewModel @Inject constructor(
     }
 
     fun stopStream() {
+        clearRunHeartbeat()
         generation.invalidate()
         streamJob?.cancel()
         streamJob = null
@@ -741,6 +822,35 @@ class ChatViewModel @Inject constructor(
             maxTokens = prefs.maxTokens.takeIf { it > 0 }
         )
 
+        val runStartedAt = System.currentTimeMillis()
+        lastRunActivityAt = runStartedAt
+        lastHeartbeatWriteAt = runStartedAt
+        runPrefs.edit().putLong("convId", convId)
+            .putLong("startedAt", runStartedAt)
+            .putLong("lastActivityAt", runStartedAt).apply()
+        watchdogJob?.cancel()
+        watchdogJob = viewModelScope.launch {
+            while (true) {
+                delay(30_000L)
+                if (!_state.value.isStreaming) break
+                if (id.sukiapps.hermes.domain.runtime.RunWatchdog.isStale(
+                        lastRunActivityAt, System.currentTimeMillis()
+                    )
+                ) {
+                    staleNoticeConvId = convId
+                    stopStream()
+                    _state.update {
+                        it.copy(
+                            isStreaming = false,
+                            staleRunNotice = id.sukiapps.hermes.domain.runtime
+                                .RunWatchdog.staleNotice(),
+                            sendFailed = true
+                        )
+                    }
+                    break
+                }
+            }
+        }
         _state.update {
             it.copy(
                 isStreaming = true, streamingText = "", error = null, toolEvents = emptyList(),
@@ -755,6 +865,8 @@ class ChatViewModel @Inject constructor(
         // (web_fetch); dengan gambar -> jalur vision lama tanpa tool.
         val flow = if (imageB64s.isEmpty()) {
             ai.chatStreamWithTools(req) { name, phase, ok, ms, summary ->
+                markRunActivity(convId)
+                if (phase == "APPROVAL") postApprovalNotif(name)
                 _state.update { s ->
                     val event = ToolEventUi(
                         name = name,
@@ -831,6 +943,7 @@ class ChatViewModel @Inject constructor(
                     }
                     .collect { token ->
                         if (!generation.isCurrent(myGeneration)) return@collect
+                        markRunActivity(convId)
                         acc.append(token)
                         val cur = acc.toString()
                         withContext(Dispatchers.Main) {
@@ -846,6 +959,7 @@ class ChatViewModel @Inject constructor(
                     }
                     ExecutionLog.log("prompt", "Respons selesai", "${finalText.length} karakter", "ok")
                     postDoneNotif("${finalText.length} karakter")
+                    clearRunHeartbeat()
                     withContext(Dispatchers.Main) {
                         val queued = _state.value.queuedText
                         _state.update {
