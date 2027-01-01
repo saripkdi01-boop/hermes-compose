@@ -104,7 +104,7 @@ fun SasaranScreen(vm: SasaranViewModel = hiltViewModel()) {
         vm.snackbar.collect { snackbar.showSnackbar(it) }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = androidx.compose.ui.graphics.Color.Transparent) { pad ->
         LazyColumn(
             modifier = Modifier
                 .padding(pad)

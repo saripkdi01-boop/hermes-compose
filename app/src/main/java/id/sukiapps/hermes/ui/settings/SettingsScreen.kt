@@ -10,27 +10,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.Coffee
-import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Help
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Report
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Wallet
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Coffee
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Help
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Report
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.SmartToy
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Wallet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,7 +115,7 @@ fun SettingsScreen(
         }
     }
 
-    SettingsScaffold(title = "Pengaturan", onBack = onBack) { pad ->
+    SettingsScaffold(title = "Pengaturan", onBack = onBack, showTitle = false) { pad ->
         androidx.compose.foundation.layout.Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -122,10 +123,17 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             SettingsColumn {
+                id.sukiapps.hermes.ui.theme.HermesStoryReveal(0) {
+                    id.sukiapps.hermes.ui.theme.HermesEditorialHero(
+                        eyebrow = "Hermes Agent by SukiApps",
+                        title = "Pengaturan",
+                        subtitle = "Kendali penuh di tangan Kapten."
+                    )
+                }
                 // ---- Model & API ----
                 SettingsCard {
                     SettingRow(
-                        icon = Icons.Filled.Tune,
+                        icon = Icons.Rounded.Tune,
                         title = "Model & API",
                         subtitle = state.model.ifBlank { "Belum dipilih" },
                         dividerTop = false,
@@ -136,39 +144,45 @@ fun SettingsScreen(
                 // ---- Konektor / dompet / perangkat ----
                 SettingsCard {
                     SettingRow(
-                        icon = Icons.Filled.GridView,
+                        icon = Icons.Rounded.GridView,
                         title = "Konektor",
                         dividerTop = false,
                         onClick = { onNavigate(Nav.CONNECTORS) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.SmartToy,
+                        icon = Icons.Rounded.Hub,
+                        title = "Multiagent & Jaringan Hermes",
+                        subtitle = "Kontak agen, grup, kuota, notebook, broadcast",
+                        onClick = { onNavigate(Nav.MULTIAGENT) }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.SmartToy,
                         title = "Agent Hub",
                         subtitle = "Konteks, memori, skill, pencarian lokal",
                         onClick = { onNavigate(Nav.AGENT_HUB) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Wallet,
+                        icon = Icons.Rounded.Wallet,
                         title = "Dompet",
                         onClick = { onNavigate(Nav.WALLET) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Key,
+                        icon = Icons.Rounded.Key,
                         title = "Penyimpanan kredensial aman",
                         onClick = onOpenKeySetup
                     )
                     SettingRow(
-                        icon = Icons.Filled.VerifiedUser,
+                        icon = Icons.Rounded.VerifiedUser,
                         title = "Izin",
                         onClick = onOpenAudit
                     )
                     SettingRow(
-                        icon = Icons.Filled.Send,
+                        icon = Icons.Rounded.Send,
                         title = "Saluran pengiriman pesan",
                         onClick = { onNavigate(Nav.CONNECTORS) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.PhoneAndroid,
+                        icon = Icons.Rounded.PhoneAndroid,
                         title = "Perangkat",
                         onClick = { onNavigate(Nav.DEVICE) }
                     )
@@ -177,28 +191,28 @@ fun SettingsScreen(
                 // ---- Notifikasi / tampilan / kunci ----
                 SettingsCard {
                     SettingRow(
-                        icon = Icons.Filled.Notifications,
+                        icon = Icons.Rounded.Notifications,
                         title = "Notifikasi",
                         dividerTop = false,
                         onClick = { onNavigate(Nav.NOTIFICATIONS) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Palette,
+                        icon = Icons.Rounded.Palette,
                         title = "Tampilan",
                         onClick = { onNavigate(Nav.APPEARANCE) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Lock,
+                        icon = Icons.Rounded.Lock,
                         title = "Kunci aplikasi",
                         onClick = { onNavigate(Nav.APP_LOCK) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Mic,
+                        icon = Icons.Rounded.Mic,
                         title = "Atur sebagai asisten default",
                         onClick = { openVoiceSettings() }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Home,
+                        icon = Icons.Rounded.Home,
                         title = "Tambahkan ke layar beranda",
                         onClick = { pinHomeShortcut() }
                     )
@@ -207,28 +221,28 @@ fun SettingsScreen(
                 // ---- Data / bantuan / legal ----
                 SettingsCard {
                     SettingRow(
-                        icon = Icons.Filled.AdminPanelSettings,
+                        icon = Icons.Rounded.AdminPanelSettings,
                         title = "Kontrol data",
                         dividerTop = false,
                         onClick = { onNavigate(Nav.DATA_CONTROL) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Report,
+                        icon = Icons.Rounded.Report,
                         title = "Laporkan masalah",
                         onClick = { onNavigate(Nav.REPORT) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Help,
+                        icon = Icons.Rounded.Help,
                         title = "Bantuan & dukungan",
                         onClick = { onNavigate(Nav.HELP) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.SystemUpdate,
+                        icon = Icons.Rounded.SystemUpdate,
                         title = "Pembaruan aplikasi",
                         onClick = { onNavigate(Nav.UPDATE) }
                     )
                     SettingRow(
-                        icon = Icons.Filled.Gavel,
+                        icon = Icons.Rounded.Gavel,
                         title = "Info hukum",
                         onClick = { onNavigate(Nav.LEGAL) }
                     )
@@ -238,7 +252,7 @@ fun SettingsScreen(
                 SectionLabel("Akun Anda")
                 SettingsCard {
                     SettingRow(
-                        icon = Icons.Filled.AccountCircle,
+                        icon = Icons.Rounded.AccountCircle,
                         title = "Akun",
                         subtitle = "Kata sandi, keamanan, detail pribadi",
                         dividerTop = false,

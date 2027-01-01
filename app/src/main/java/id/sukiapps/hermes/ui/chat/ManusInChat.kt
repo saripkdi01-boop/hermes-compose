@@ -30,17 +30,17 @@ import java.util.Locale
  * tempat berbeda. Ikon + teks, bukan warna saja (aksesibilitas).
  */
 fun agentTaskStatusLabel(status: TaskStatus): String = when (status) {
-    TaskStatus.IDLE -> "⏸ Siap"
+    TaskStatus.IDLE -> "Siap"
     TaskStatus.PLANNING -> "⏳ Merencanakan"
     TaskStatus.RUNNING -> "▶ BERJALAN"
-    TaskStatus.WAITING_PERMISSION -> "⛔ MENUNGGU IZIN"
+    TaskStatus.WAITING_PERMISSION -> "MENUNGGU IZIN"
     TaskStatus.PAUSED -> "⏸ Dijeda"
-    TaskStatus.VERIFYING -> "🔍 Memverifikasi bukti"
+    TaskStatus.VERIFYING -> "Memverifikasi bukti"
     TaskStatus.COMPLETED -> "✓ TERVERIFIKASI"
     TaskStatus.PARTIAL -> "◐ SELESAI SEBAGIAN — hasil belum tentu tuntas"
     TaskStatus.FAILED -> "✗ GAGAL"
     TaskStatus.CANCELLED -> "⊘ Dibatalkan"
-    TaskStatus.STOPPED -> "⚠ TERHENTI — bukti gagal"
+    TaskStatus.STOPPED -> "TERHENTI — bukti gagal"
 }
 
 /**
@@ -75,7 +75,7 @@ fun ManusTaskCard(
     Card(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
-                text = "🤖 Agen: ${task.goal}",
+                text = "Agen: ${task.goal}",
                 style = MaterialTheme.typography.titleSmall
             )
             // 14.28 (penanda sumber): kartu agen berlabel sumber eksplisit.
@@ -138,7 +138,7 @@ fun ManusTaskCard(
             // menampilkan daftar yang kurang, bukan bukti lolos.
             if (task.status == TaskStatus.COMPLETED && task.isFallbackPlan) {
                 Text(
-                    text = "⚠ Rencana fallback (tanpa LLM) — hasil belum tentu tuntas, periksa kembali.",
+                    text = "Rencana fallback (tanpa LLM) — hasil belum tentu tuntas, periksa kembali.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error
                 )

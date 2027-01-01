@@ -84,7 +84,8 @@ fun HelpScreen(onBack: () -> Unit) {
                         if (i > 0) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 16.dp),
-                                color = MaterialTheme.colorScheme.outline
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
                             )
                         }
                         FaqItem(question = q, answer = a)

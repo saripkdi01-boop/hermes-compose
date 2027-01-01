@@ -447,7 +447,7 @@ private fun ApprovalRow(a: ApprovalEntity) {
                 "denied" -> "Ditolak" to MaterialTheme.colorScheme.error
                 // Deviasi: spec minta kuning #FF9F0A untuk "Menunggu" —
                 // tidak ada tokennya; pakai aksen biru.
-                "pending" -> "Menunggu" to MaterialTheme.colorScheme.primary
+                "pending" -> "Menunggu" to id.sukiapps.hermes.ui.theme.AppAccent
                 else -> "Diizinkan" to MaterialTheme.colorScheme.onSurfaceVariant
             }
             Text(
@@ -844,7 +844,7 @@ fun RemindersTab(vm: AgentScreenViewModel) {
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
+            containerColor = id.sukiapps.hermes.ui.theme.AppAccent,
             contentColor = MaterialTheme.colorScheme.onPrimary
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Tambah pengingat")
@@ -892,7 +892,7 @@ private fun ReminderRow(r: ReminderEntity, onTap: () -> Unit) {
                         .align(Alignment.BottomEnd)
                         .size(18.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(id.sukiapps.hermes.ui.theme.AppAccent),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1159,13 +1159,13 @@ private data class SoulFileCard(
 private val SOUL_CARDS = listOf(
     // Deviasi jujur: gradien memakai hex eksplisit dari spec (aturan
     // no-hardcode Color.kt bertabrakan dengan instruksi gradien).
-    SoulFileCard(AgentFiles.SOUL, Color(0xFF8B8B5A), Color(0xFFC9C99A), Icons.Filled.Favorite),
-    SoulFileCard(AgentFiles.MEMORY, Color(0xFF8B1A10), Color(0xFFE8590C), Icons.Filled.ChatBubbleOutline),
-    SoulFileCard(AgentFiles.AGENTS, Color(0xFF1A237E), Color(0xFF5C6BC0), Icons.Filled.Check),
-    SoulFileCard(AgentFiles.TODO, Color(0xFF004D40), Color(0xFF26A69A), Icons.Filled.TaskAlt),
+    SoulFileCard(AgentFiles.SOUL, id.sukiapps.hermes.ui.theme.AppAccent, id.sukiapps.hermes.ui.theme.AppAccent, Icons.Filled.Favorite),
+    SoulFileCard(AgentFiles.MEMORY, id.sukiapps.hermes.ui.theme.AppAccent, id.sukiapps.hermes.ui.theme.AppAccent, Icons.Filled.ChatBubbleOutline),
+    SoulFileCard(AgentFiles.AGENTS, id.sukiapps.hermes.ui.theme.AppAccent, id.sukiapps.hermes.ui.theme.AppAccent, Icons.Filled.Check),
+    SoulFileCard(AgentFiles.TODO, id.sukiapps.hermes.ui.theme.AppAccent, id.sukiapps.hermes.ui.theme.AppAccent, Icons.Filled.TaskAlt),
     // v11 F5: kartu refleksi — deep-link ke editor yang sama (soul/{file}).
-    SoulFileCard(AgentFiles.INSIGHTS, Color(0xFF6A1B9A), Color(0xFFAB47BC), Icons.Filled.Lightbulb),
-    SoulFileCard(AgentFiles.WEEKLY, Color(0xFF0D47A1), Color(0xFF42A5F5), Icons.Filled.BarChart)
+    SoulFileCard(AgentFiles.INSIGHTS, id.sukiapps.hermes.ui.theme.AppAccent, id.sukiapps.hermes.ui.theme.AppAccent, Icons.Filled.Lightbulb),
+    SoulFileCard(AgentFiles.WEEKLY, id.sukiapps.hermes.ui.theme.AppAccent, id.sukiapps.hermes.ui.theme.AppAccent, Icons.Filled.BarChart)
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)

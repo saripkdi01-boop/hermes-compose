@@ -1,0 +1,685 @@
+//! Hermes core (Rust) — code79 v21.5, migrasi bertahap dari Kotlin.
+//!
+//! Modul pertama yang benar-benar jalan di Rust:
+//! 1. Mesin relay/A2A state machine (QUEUED/SENT/ACKED/FAILED,
+//!    retry maks 3, idempotency key deterministik).
+//! 2. Logika kuota (persen terpakai/sisa, mendekati habis,
+//!    pemicu notifikasi) — paritas dengan QuotaCalc/NotifGrouping.
+//! 3. Enkripsi sync AES-256-GCM payload, format persis Kotlin
+//!    SyncCrypto: base64(iv) + "." + base64(ciphertext+tag),
+//!    kunci = SHA-256(secret KeyVault). Secret tidak pernah
+//!    disimpan di Rust; hanya lewat sebagai argumen sesaat.
+//!
+//! Kotlin tetap UI Compose/notifikasi/WebView/KeyVault/Android.
+//! Bila native gagal load, Kotlin fallback ke implementasi lama
+//! (perilaku sama, dibuktikan tes paritas vektor yang sama).
+
+use aes_gcm::aead::{Aead, KeyInit};
+use aes_gcm::{Aes256Gcm, Key, Nonce};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use sha2::{Digest, Sha256};
+
+// ---------- Kuota (paritas QuotaCalc + NotifGrouping) ----------
+
+/// Persen terpakai 0..100; -1 bila tidak diketahui (jujur).
+pub fn quota_used_pct(used: i64, total: i64) -> i32 {
+    if used < 0 || total <= 0 {
+        return -1;
+    }
+    ((used.clamp(0, total) * 100) / total) as i32
+}
+
+/// Sisa persen; -1 bila tidak diketahui.
+pub fn quota_remaining_pct(used_pct: i32) -> i32 {
+    if used_pct < 0 {
+        -1
+    } else {
+        (100 - used_pct).clamp(0, 100)
+    }
+}
+
+pub fn quota_near_limit(used_pct: i32) -> bool {
+    used_pct >= 85
+}
+
+/// Pemicu notifikasi kuota: menyeberang 85, atau menyeberang 95.
+pub fn quota_should_notify(previous_pct: i32, new_pct: i32) -> bool {
+    if new_pct < 85 {
+        return false;
+    }
+    previous_pct < 85 || (new_pct >= 95 && previous_pct < 95)
+}
+
+// ---------- Relay/A2A state machine ----------
+
+pub const RELAY_QUEUED: i32 = 0;
+pub const RELAY_SENT: i32 = 1;
+pub const RELAY_ACKED: i32 = 2;
+pub const RELAY_FAILED: i32 = 3;
+pub const RELAY_MAX_ATTEMPTS: i32 = 3;
+
+pub const EVENT_DISPATCH: i32 = 0; // QUEUED -> SENT
+pub const EVENT_ACK: i32 = 1; // SENT/QUEUED -> ACKED
+pub const EVENT_FAIL: i32 = 2; // gagal kirim/proses, attempts sudah naik
+
+/// Transisi status relay. ACKED/FAILED terminal (tidak berubah).
+/// EVENT_FAIL: attempts >= 3 -> FAILED, selain itu kembali QUEUED.
+pub fn relay_next_status(current: i32, event: i32, attempts: i32) -> i32 {
+    if current == RELAY_ACKED || current == RELAY_FAILED {
+        return current;
+    }
+    match event {
+        EVENT_DISPATCH => RELAY_SENT,
+        EVENT_ACK => RELAY_ACKED,
+        EVENT_FAIL => {
+            if attempts >= RELAY_MAX_ATTEMPTS {
+                RELAY_FAILED
+            } else {
+                RELAY_QUEUED
+            }
+        }
+        _ => current,
+    }
+}
+
+pub fn relay_should_retry(status: i32, attempts: i32) -> bool {
+    status == RELAY_QUEUED && attempts < RELAY_MAX_ATTEMPTS
+}
+
+/// Idempotency key deterministik dari isi pesan (anti-dobel).
+pub fn relay_idempotency_key(from: &str, to: &str, topic: &str, body: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(from.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(to.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(topic.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(body.as_bytes());
+    let digest = hasher.finalize();
+    digest[..16].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+// ---------- Enkripsi sync AES-256-GCM (paritas SyncCrypto) ----------
+
+fn sync_key(secret: &str) -> [u8; 32] {
+    let digest = Sha256::digest(secret.as_bytes());
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&digest);
+    key
+}
+
+pub fn sync_encrypt(plain: &str, secret: &str) -> Result<String, String> {
+    if secret.is_empty() {
+        return Err("Secret sync kosong.".to_string());
+    }
+    let key = sync_key(secret);
+    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key));
+    let mut iv = [0u8; 12];
+    getrandom::getrandom(&mut iv).map_err(|e| e.to_string())?;
+    let ciphertext = cipher
+        .encrypt(Nonce::from_slice(&iv), plain.as_bytes())
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "{}.{}",
+        STANDARD.encode(iv),
+        STANDARD.encode(ciphertext)
+    ))
+}
+
+pub fn sync_decrypt(payload: &str, secret: &str) -> Result<String, String> {
+    let (iv_b64, ct_b64) = payload
+        .split_once('.')
+        .ok_or_else(|| "Payload sync tidak valid.".to_string())?;
+    let iv = STANDARD.decode(iv_b64).map_err(|e| e.to_string())?;
+    let ciphertext = STANDARD.decode(ct_b64).map_err(|e| e.to_string())?;
+    if iv.len() != 12 {
+        return Err("Payload sync tidak valid.".to_string());
+    }
+    let key = sync_key(secret);
+    let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&key));
+    let plain = cipher
+        .decrypt(Nonce::from_slice(&iv), ciphertext.as_ref())
+        .map_err(|e| e.to_string())?;
+    String::from_utf8(plain).map_err(|e| e.to_string())
+}
+
+pub fn core_version() -> &'static str {
+    "hermes-core 21.7-code81 (rust)"
+}
+
+// ---------- JNI (Kotlin: HermesCoreNative) ----------
+
+#[cfg(target_os = "android")]
+mod jni_bridge {
+    use super::*;
+    use jni::objects::{JClass, JString};
+    use jni::sys::{jboolean, jint, jlong, jstring};
+    use jni::JNIEnv;
+
+    fn to_jstring(env: &mut JNIEnv, value: &str) -> jstring {
+        env.new_string(value)
+            .map(|s| s.into_raw())
+            .unwrap_or(std::ptr::null_mut())
+    }
+
+    fn from_jstring(env: &mut JNIEnv, value: &JString) -> String {
+        env.get_string(value)
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeVersion(
+        mut env: JNIEnv,
+        _class: JClass,
+    ) -> jstring {
+        to_jstring(&mut env, core_version())
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeQuotaUsedPct(
+        _env: JNIEnv,
+        _class: JClass,
+        used: jlong,
+        total: jlong,
+    ) -> jint {
+        quota_used_pct(used, total)
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeQuotaRemainingPct(
+        _env: JNIEnv,
+        _class: JClass,
+        used_pct: jint,
+    ) -> jint {
+        quota_remaining_pct(used_pct)
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeQuotaNearLimit(
+        _env: JNIEnv,
+        _class: JClass,
+        used_pct: jint,
+    ) -> jboolean {
+        quota_near_limit(used_pct) as jboolean
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeQuotaShouldNotify(
+        _env: JNIEnv,
+        _class: JClass,
+        previous_pct: jint,
+        new_pct: jint,
+    ) -> jboolean {
+        quota_should_notify(previous_pct, new_pct) as jboolean
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeRelayNextStatus(
+        _env: JNIEnv,
+        _class: JClass,
+        current: jint,
+        event: jint,
+        attempts: jint,
+    ) -> jint {
+        relay_next_status(current, event, attempts)
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeRelayIdempotencyKey(
+        mut env: JNIEnv,
+        _class: JClass,
+        from: JString,
+        to: JString,
+        topic: JString,
+        body: JString,
+    ) -> jstring {
+        let key = relay_idempotency_key(
+            &from_jstring(&mut env, &from),
+            &from_jstring(&mut env, &to),
+            &from_jstring(&mut env, &topic),
+            &from_jstring(&mut env, &body),
+        );
+        to_jstring(&mut env, &key)
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeSyncEncrypt(
+        mut env: JNIEnv,
+        _class: JClass,
+        plain: JString,
+        secret: JString,
+    ) -> jstring {
+        let plain = from_jstring(&mut env, &plain);
+        let secret = from_jstring(&mut env, &secret);
+        match sync_encrypt(&plain, &secret) {
+            Ok(payload) => to_jstring(&mut env, &payload),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeSyncDecrypt(
+        mut env: JNIEnv,
+        _class: JClass,
+        payload: JString,
+        secret: JString,
+    ) -> jstring {
+        let payload = from_jstring(&mut env, &payload);
+        let secret = from_jstring(&mut env, &secret);
+        match sync_decrypt(&payload, &secret) {
+            Ok(plain) => to_jstring(&mut env, &plain),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerStats(
+        mut env: JNIEnv, _class: JClass, text: JString,
+    ) -> jstring { let s = composer_stats(&from_jstring(&mut env, &text)); to_jstring(&mut env, &s) }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerSpans(
+        mut env: JNIEnv, _class: JClass, text: JString,
+    ) -> jstring { let s = composer_spans(&from_jstring(&mut env, &text)); to_jstring(&mut env, &s) }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerExpand(
+        mut env: JNIEnv, _class: JClass, text: JString, table: JString,
+    ) -> jstring {
+        let text = from_jstring(&mut env, &text);
+        let table = from_jstring(&mut env, &table);
+        to_jstring(&mut env, &composer_expand_shortcut(&text, &table))
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerMentions(
+        mut env: JNIEnv, _class: JClass, query: JString, names: JString,
+    ) -> jstring {
+        let q = from_jstring(&mut env, &query);
+        let n = from_jstring(&mut env, &names);
+        to_jstring(&mut env, &composer_search_mentions(&q, &n))
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerHistorySearch(
+        mut env: JNIEnv, _class: JClass, query: JString, corpus: JString,
+    ) -> jstring {
+        let q = from_jstring(&mut env, &query);
+        let c = from_jstring(&mut env, &corpus);
+        to_jstring(&mut env, &composer_search_history(&q, &c))
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerDraftEncode(
+        mut env: JNIEnv, _class: JClass, text: JString,
+    ) -> jstring { let s = composer_draft_encode(&from_jstring(&mut env, &text)); to_jstring(&mut env, &s) }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerDraftDecode(
+        mut env: JNIEnv, _class: JClass, payload: JString,
+    ) -> jstring {
+        match composer_draft_decode(&from_jstring(&mut env, &payload)) {
+            Some(text) => to_jstring(&mut env, &text),
+            None => std::ptr::null_mut(),
+        }
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerAttachmentWarning(
+        mut env: JNIEnv, _class: JClass, size: jlong, kind: JString,
+    ) -> jint { composer_attachment_warning(size, &from_jstring(&mut env, &kind)) }
+
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativeComposerHistoryOp(
+        mut env: JNIEnv, _class: JClass, state: JString, op: jint, value: JString,
+    ) -> jstring {
+        let s = from_jstring(&mut env, &state);
+        let v = from_jstring(&mut env, &value);
+        to_jstring(&mut env, &composer_history_op(&s, op, &v))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quota_parity() {
+        assert_eq!(-1, quota_used_pct(-1, 100));
+        assert_eq!(-1, quota_used_pct(10, 0));
+        assert_eq!(25, quota_used_pct(25, 100));
+        assert_eq!(100, quota_used_pct(150, 100));
+        assert_eq!(10, quota_remaining_pct(90));
+        assert_eq!(-1, quota_remaining_pct(-1));
+        assert!(!quota_near_limit(84));
+        assert!(quota_near_limit(85));
+        assert!(quota_should_notify(80, 86));
+        assert!(!quota_should_notify(90, 91));
+        assert!(quota_should_notify(90, 96));
+        assert!(!quota_should_notify(-1, 50));
+        assert!(quota_should_notify(-1, 90));
+    }
+
+    #[test]
+    fn relay_state_machine() {
+        assert_eq!(RELAY_SENT, relay_next_status(RELAY_QUEUED, EVENT_DISPATCH, 1));
+        assert_eq!(RELAY_ACKED, relay_next_status(RELAY_SENT, EVENT_ACK, 1));
+        assert_eq!(RELAY_QUEUED, relay_next_status(RELAY_SENT, EVENT_FAIL, 1));
+        assert_eq!(RELAY_QUEUED, relay_next_status(RELAY_SENT, EVENT_FAIL, 2));
+        assert_eq!(RELAY_FAILED, relay_next_status(RELAY_SENT, EVENT_FAIL, 3));
+        // Terminal tidak berubah.
+        assert_eq!(RELAY_ACKED, relay_next_status(RELAY_ACKED, EVENT_FAIL, 9));
+        assert_eq!(RELAY_FAILED, relay_next_status(RELAY_FAILED, EVENT_ACK, 9));
+        assert!(relay_should_retry(RELAY_QUEUED, 2));
+        assert!(!relay_should_retry(RELAY_QUEUED, 3));
+        assert!(!relay_should_retry(RELAY_SENT, 1));
+    }
+
+    #[test]
+    fn relay_idempotency_deterministic() {
+        let a = relay_idempotency_key("hermes-main", "riset", "audit", "halo");
+        let b = relay_idempotency_key("hermes-main", "riset", "audit", "halo");
+        let c = relay_idempotency_key("hermes-main", "riset", "audit", "halo2");
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert_eq!(32, a.len());
+    }
+
+    #[test]
+    fn sync_roundtrip_and_kotlin_vector() {
+        let payload = sync_encrypt("catatan rahasia kerja", "secret-keyvault").unwrap();
+        assert!(!payload.contains("catatan"));
+        assert_eq!(
+            "catatan rahasia kerja",
+            sync_decrypt(&payload, "secret-keyvault").unwrap()
+        );
+        // Vektor yang sama diuji di Kotlin (V79 test): dibuat format
+        // SyncCrypto Kotlin/JCA, harus terbaca Rust persis.
+        let kotlin_vector = "AAECAwQFBgcICQoL.Lo+bnPFJNqDgb+ppAqgEKRRwOfgXxeLZAlzsmbrPBcY=";
+        assert_eq!(
+            "halo hermes rust",
+            sync_decrypt(kotlin_vector, "secret-keyvault").unwrap()
+        );
+        assert!(sync_decrypt(kotlin_vector, "secret-salah").is_err());
+        assert!(sync_encrypt("x", "").is_err());
+    }
+}
+
+// ---------- Composer engine (code81 v21.7) ----------
+// Estimasi token jujur: ceil(karakter Unicode / 4), metode sama di
+// fallback Kotlin; dilabeli "perkiraan" di UI, bukan tokenizer model.
+
+pub fn composer_estimate_tokens(text: &str) -> i32 {
+    let chars = text.chars().count() as i64;
+    if chars == 0 { 0 } else { ((chars + 3) / 4) as i32 }
+}
+
+pub fn composer_word_count(text: &str) -> i32 {
+    text.split_whitespace().count() as i32
+}
+
+/// "tokens|words|chars|links|code|mentions|shortcuts"
+pub fn composer_stats(text: &str) -> String {
+    let spans = composer_spans(text);
+    let count = |kind: &str| spans.lines().filter(|l| l.ends_with(kind)).count();
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}",
+        composer_estimate_tokens(text),
+        composer_word_count(text),
+        text.chars().count(),
+        count(":link"),
+        count(":code"),
+        count(":mention"),
+        count(":shortcut"),
+    )
+}
+
+/// Span highlight per baris "start:end:kind" (indeks karakter).
+/// Kind: link, code (inline/blok), bold, mention, shortcut.
+pub fn composer_spans(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let rest: String = chars[i..].iter().collect();
+        if rest.starts_with("```") {
+            if let Some(end) = rest[3..].find("```") {
+                let len = 3 + rest[3..][..end].chars().count() + 3;
+                out.push(format!("{}:{}:code", i, i + len));
+                i += len;
+                continue;
+            }
+        }
+        if chars[i] == '`' {
+            if let Some(end) = rest[1..].find('`') {
+                let len = end + 2;
+                out.push(format!("{}:{}:code", i, i + len));
+                i += len;
+                continue;
+            }
+        }
+        if rest.starts_with("**") {
+            if let Some(end) = rest[2..].find("**") {
+                let len = 2 + rest[2..][..end].chars().count() + 2;
+                out.push(format!("{}:{}:bold", i, i + len));
+                i += len;
+                continue;
+            }
+        }
+        if rest.starts_with("http://") || rest.starts_with("https://") {
+            let len = rest.chars().take_while(|c| !c.is_whitespace()).count();
+            out.push(format!("{}:{}:link", i, i + len));
+            i += len;
+            continue;
+        }
+        let boundary = i == 0 || chars[i - 1].is_whitespace();
+        if boundary && (chars[i] == '@' || chars[i] == '/') {
+            let len = 1 + rest[1..]
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '-')
+                .count();
+            if len > 1 {
+                let kind = if chars[i] == '@' { "mention" } else { "shortcut" };
+                out.push(format!("{}:{}:{}", i, i + len, kind));
+                i += len;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out.join("\n")
+}
+
+/// Tabel shortcut: baris "trigger\tbody" (body boleh \n literal ter-escape
+/// sebagai \\n oleh Kotlin). Ekspansi hanya bila teks diawali /trigger.
+pub fn composer_expand_shortcut(text: &str, table: &str) -> String {
+    let trimmed = text.trim();
+    if !trimmed.starts_with('/') {
+        return text.to_string();
+    }
+    let mut parts = trimmed[1..].splitn(2, char::is_whitespace);
+    let trigger = parts.next().unwrap_or("").to_lowercase();
+    let rest = parts.next().unwrap_or("").trim();
+    for line in table.lines() {
+        if let Some((t, body)) = line.split_once('\t') {
+            if t.eq_ignore_ascii_case(&trigger) {
+                let body = body.replace("\\n", "\n");
+                return if rest.is_empty() {
+                    body
+                } else {
+                    format!("{body}\n\n{rest}")
+                };
+            }
+        }
+    }
+    text.to_string()
+}
+
+/// Cari kandidat mention: query tanpa @, names dipisah koma.
+/// Hasil koma, prefix-match dulu lalu substring, maks 8.
+pub fn composer_search_mentions(query: &str, names_csv: &str) -> String {
+    let q = query.trim().trim_start_matches('@').to_lowercase();
+    let mut prefix: Vec<&str> = Vec::new();
+    let mut substr: Vec<&str> = Vec::new();
+    for name in names_csv.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        let low = name.to_lowercase();
+        if q.is_empty() || low.starts_with(&q) {
+            prefix.push(name);
+        } else if low.contains(&q) {
+            substr.push(name);
+        }
+    }
+    prefix.extend(substr);
+    prefix.truncate(8);
+    prefix.join(",")
+}
+
+/// Indeks pencarian riwayat: corpus baris "id\tteks", hasil id koma
+/// terurut skor (kemunculan kata query), maks 20.
+pub fn composer_search_history(query: &str, corpus: &str) -> String {
+    let words: Vec<String> = query
+        .to_lowercase()
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    if words.is_empty() {
+        return String::new();
+    }
+    let mut scored: Vec<(i64, &str)> = Vec::new();
+    for line in corpus.lines() {
+        if let Some((id, text)) = line.split_once('\t') {
+            let low = text.to_lowercase();
+            let score: i64 = words
+                .iter()
+                .map(|w| low.matches(w.as_str()).count() as i64)
+                .sum();
+            if score > 0 {
+                scored.push((score, id));
+            }
+        }
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0));
+    scored.truncate(20);
+    scored.iter().map(|(_, id)| *id).collect::<Vec<_>>().join(",")
+}
+
+/// Draft atomik: "HERMESDRAFT1\n<sha256hex>\n<teks>". Kotlin menulis ke
+/// file temp lalu rename; checksum menolak draft korup/setengah tulis.
+pub fn composer_draft_encode(text: &str) -> String {
+    let digest = Sha256::digest(text.as_bytes());
+    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    format!("HERMESDRAFT1\n{hex}\n{text}")
+}
+
+pub fn composer_draft_decode(payload: &str) -> Option<String> {
+    let mut parts = payload.splitn(3, '\n');
+    if parts.next()? != "HERMESDRAFT1" {
+        return None;
+    }
+    let hex = parts.next()?;
+    let text = parts.next()?;
+    let digest = Sha256::digest(text.as_bytes());
+    let actual: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    if actual == hex {
+        Some(text.to_string())
+    } else {
+        None
+    }
+}
+
+/// 0 aman, 1 besar (>10MB), 2 sangat besar (>50MB, video >100MB).
+pub fn composer_attachment_warning(size_bytes: i64, kind: &str) -> i32 {
+    let mb = 1024 * 1024;
+    let huge = if kind.eq_ignore_ascii_case("VIDEO") { 100 * mb } else { 50 * mb };
+    if size_bytes > huge {
+        2
+    } else if size_bytes > 10 * mb {
+        1
+    } else {
+        0
+    }
+}
+
+/// Riwayat undo/redo ter-encode: entri dipisah \u{1f}, kepala
+/// "index\u{1e}". Operasi: 0 push, 1 undo, 2 redo.
+/// Hasil "index\u{1e}entri...|teks aktif" — Kotlin mirror persis.
+pub fn composer_history_op(state: &str, op: i32, value: &str) -> String {
+    let (index_str, entries_str) = state.split_once('\u{1e}').unwrap_or(("0", ""));
+    let mut index: i64 = index_str.parse().unwrap_or(0);
+    let mut entries: Vec<String> = if entries_str.is_empty() {
+        Vec::new()
+    } else {
+        entries_str.split('\u{1f}').map(str::to_string).collect()
+    };
+    match op {
+        0 => {
+            entries.truncate((index + 1).max(0) as usize);
+            if entries.last().map(String::as_str) != Some(value) {
+                entries.push(value.to_string());
+            }
+            if entries.len() > 50 {
+                entries.drain(0..entries.len() - 50);
+            }
+            index = entries.len() as i64 - 1;
+        }
+        1 => index = (index - 1).max(0),
+        2 => index = (index + 1).min(entries.len() as i64 - 1).max(0),
+        _ => {}
+    }
+    if entries.is_empty() {
+        return "0\u{1e}|".to_string();
+    }
+    index = index.clamp(0, entries.len() as i64 - 1);
+    format!(
+        "{}\u{1e}{}|{}",
+        index,
+        entries.join("\u{1f}"),
+        entries[index as usize]
+    )
+}
+
+#[cfg(test)]
+mod composer_tests {
+    use super::*;
+
+    #[test]
+    fn composer_tokens_stats_spans() {
+        assert_eq!(0, composer_estimate_tokens(""));
+        assert_eq!(1, composer_estimate_tokens("halo"));
+        assert_eq!(3, composer_estimate_tokens("halo dunia"));
+        assert_eq!(2, composer_word_count("halo  dunia"));
+        let s = composer_stats("cek https://x.id/a dan `kode` @zoro /audit **penting**");
+        assert!(s.ends_with("|1|1|1|1"), "{s}");
+        let spans = composer_spans("halo @zoro https://a.b/c");
+        assert!(spans.contains(":mention") && spans.contains(":link"), "{spans}");
+    }
+
+    #[test]
+    fn composer_shortcut_mention_history() {
+        let table = "audit\tLakukan audit.\\nDetail.";
+        assert_eq!("Lakukan audit.\nDetail.", composer_expand_shortcut("/audit", table));
+        assert_eq!("Lakukan audit.\nDetail.\n\nrepo x", composer_expand_shortcut("/audit repo x", table));
+        assert_eq!("halo", composer_expand_shortcut("halo", table));
+        assert_eq!("Zoro,Zara", composer_search_mentions("z", "Zoro,Franky,Zara"));
+        assert_eq!("2,1", composer_search_history("audit repo", "1\taudit sekali\n2\taudit audit repo"));
+    }
+
+    #[test]
+    fn composer_draft_and_attachment_and_history() {
+        let enc = composer_draft_encode("draft rahasia kerja\nbaris2");
+        assert_eq!(Some("draft rahasia kerja\nbaris2".to_string()), composer_draft_decode(&enc));
+        assert_eq!(None, composer_draft_decode(&enc.replace("kerja", "korup")));
+        assert_eq!(0, composer_attachment_warning(1024, "IMAGE"));
+        assert_eq!(1, composer_attachment_warning(11 * 1024 * 1024, "IMAGE"));
+        assert_eq!(2, composer_attachment_warning(60 * 1024 * 1024, "IMAGE"));
+        assert_eq!(1, composer_attachment_warning(60 * 1024 * 1024, "VIDEO"));
+        let s1 = composer_history_op("", 0, "satu");
+        let s2 = composer_history_op(s1.split('|').next().unwrap(), 0, "dua");
+        let undo = composer_history_op(s2.split('|').next().unwrap(), 1, "");
+        assert!(undo.ends_with("|satu"), "{undo}");
+        let redo = composer_history_op(undo.split('|').next().unwrap(), 2, "");
+        assert!(redo.ends_with("|dua"), "{redo}");
+    }
+}

@@ -20,7 +20,7 @@ val decodeBrandAssets by tasks.registering {
     doLast {
         val outRoot = brandResDir.get().asFile
         outRoot.deleteRecursively()
-        src.asFile.walkTopDown().filter { it.name.endsWith(".png.b64") }.forEach { f ->
+        src.asFile.walkTopDown().filter { it.name.endsWith(".b64") }.forEach { f ->
             val rel = f.relativeTo(src.asFile).path.removeSuffix(".b64")
             val out = outRoot.resolve(rel)
             out.parentFile.mkdirs()
@@ -29,10 +29,30 @@ val decodeBrandAssets by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(decodeBrandAssets) }
+// Code82 publikasi: lib Rust .so juga teks base64 agar snapshot repo
+// membawanya; decode persis ke generated jniLibs sebelum merge native.
+val nativeLibsDir = layout.buildDirectory.dir("generated/nativeLibs")
+val decodeNativeAssets by tasks.registering {
+    val src = layout.projectDirectory.dir("native-assets")
+    inputs.dir(src)
+    outputs.dir(nativeLibsDir)
+    doLast {
+        val outRoot = nativeLibsDir.get().asFile
+        outRoot.deleteRecursively()
+        src.asFile.walkTopDown().filter { it.name.endsWith(".so.b64") }.forEach { f ->
+            val rel = f.relativeTo(src.asFile).path.removeSuffix(".b64")
+            val out = outRoot.resolve(rel)
+            out.parentFile.mkdirs()
+            out.writeBytes(Base64.getMimeDecoder().decode(f.readText()))
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(decodeNativeAssets) }
 
 android {
     namespace = "id.sukiapps.hermes"
     sourceSets.getByName("main").res.srcDir(brandResDir)
+    sourceSets.getByName("main").jniLibs.srcDir(nativeLibsDir)
     compileSdk = 36
     defaultConfig {
         applicationId = "id.sukiapps.hermes"
@@ -40,8 +60,8 @@ android {
         targetSdk = 36
         // Label produk Hermes v8; versionCode harus di atas repo publik
         // main (20.2/code66) agar APK bisa menimpa versi di HP Suki.
-        versionCode = 70
-        versionName = "20.6"
+        versionCode = 82
+        versionName = "21.8"
         // Chaquopy CPython 3.12: hanya ABI 64-bit.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -107,6 +127,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+    implementation("org.mozilla:rhino:1.7.15")
     // Compose (versi dikelola BOM)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

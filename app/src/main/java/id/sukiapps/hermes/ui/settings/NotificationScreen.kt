@@ -10,6 +10,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -79,6 +81,49 @@ fun NotificationScreen(
                         onCheckedChange = vm::setBriefPagi,
                         dividerTop = false
                     )
+                }
+                // code78: kategori multiagent/Jaringan + izin Android 13+.
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                var refresh by remember { mutableStateOf(0) }
+                val permLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                ) { refresh++ }
+                val granted = android.os.Build.VERSION.SDK_INT < 33 ||
+                    androidx.core.content.ContextCompat.checkSelfPermission(
+                        ctx, android.Manifest.permission.POST_NOTIFICATIONS
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                SettingsCard {
+                    if (!granted) {
+                        SettingRow(
+                            title = "Izinkan notifikasi",
+                            subtitle = "Agar balasan agen, share, kuota, dan izin " +
+                                "terlihat tanpa membuka Hermes.",
+                            dividerTop = false,
+                            onClick = {
+                                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                    permLauncher.launch(
+                                        android.Manifest.permission.POST_NOTIFICATIONS
+                                    )
+                                }
+                            }
+                        )
+                    }
+                    id.sukiapps.hermes.data.notif.NotifCategory.values()
+                        .forEachIndexed { i, cat ->
+                            key(cat.name, refresh) {
+                                SettingSwitchRow(
+                                    title = cat.label,
+                                    checked = id.sukiapps.hermes.data.notif
+                                        .MultiAgentNotifier.enabled(ctx, cat),
+                                    onCheckedChange = { on ->
+                                        id.sukiapps.hermes.data.notif
+                                            .MultiAgentNotifier.setEnabled(ctx, cat, on)
+                                        refresh++
+                                    },
+                                    dividerTop = i > 0 || !granted
+                                )
+                            }
+                        }
                 }
                 Text(
                     "Pengingat memakai notifikasi ini. " +

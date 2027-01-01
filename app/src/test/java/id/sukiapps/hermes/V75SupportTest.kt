@@ -9,7 +9,7 @@ import java.io.File
 class V75SupportTest {
 
     @Test fun teksKartuPersis() {
-        assertEquals("Dukung Hermes ☕", SupportCore.TITLE)
+        assertEquals("Dukung Hermes", SupportCore.TITLE) // code80: emoji UI keluar
         assertEquals(
             "Traktir kopi untuk developer-nya. Hermes tetap gratis, " +
                 "dukunganmu membantu server, riset, dan pengembangan " +

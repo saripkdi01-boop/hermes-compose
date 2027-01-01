@@ -158,14 +158,14 @@ fun SupportCard(
                 SupportCore.COMPACT_SUBTEXT,
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }
         Button(
             onClick = { openSupportUrl(ctx, state.url) },
             modifier = Modifier.height(36.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 12.dp, vertical = 0.dp
+                horizontal = 10.dp, vertical = 0.dp
             )
         ) {
             Text(SupportCore.BUTTON, maxLines = 1)

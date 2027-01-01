@@ -22,11 +22,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,7 +97,7 @@ fun KabarScreen(
         vm.snackbar.collect { snackbar.showSnackbar(it) }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = androidx.compose.ui.graphics.Color.Transparent) { pad ->
         Column(
             modifier = Modifier
                 .padding(pad)
@@ -140,7 +141,7 @@ fun KabarScreen(
                     placeholder = { Text("Cari kabar…") },
                     leadingIcon = {
                         Icon(
-                            Icons.Filled.Search,
+                            Icons.Rounded.Search,
                             contentDescription = "Cari",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -160,7 +161,7 @@ fun KabarScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 ) {
                     Icon(
-                        Icons.Filled.Refresh,
+                        Icons.Rounded.Refresh,
                         contentDescription = "Muat ulang",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -217,7 +218,7 @@ fun KabarScreen(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
@@ -377,20 +378,22 @@ private fun FeedCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onLike) {
                     Icon(
-                        Icons.Filled.ThumbUp,
+                        Icons.Rounded.ThumbUp,
                         contentDescription = "Suka topik ini",
                         tint = if (likeActive) AppGreen else cs.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onDislike) {
                     Icon(
-                        Icons.Filled.ThumbDown,
+                        Icons.Rounded.ThumbDown,
                         contentDescription = "Tidak suka topik ini",
                         tint = if (dislikeActive) AppDanger else cs.onSurfaceVariant
                     )
                 }
                 TextButton(onClick = onDiscuss) {
-                    Text("💬 Diskusikan", fontSize = 14.sp)
+                    Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Diskusikan", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -400,7 +403,7 @@ private fun FeedCard(
                 )
                 IconButton(onClick = onInfo) {
                     Icon(
-                        Icons.Filled.Info,
+                        Icons.Rounded.Info,
                         contentDescription = "Info",
                         tint = cs.onSurfaceVariant
                     )

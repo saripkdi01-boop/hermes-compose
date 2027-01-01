@@ -1,5 +1,9 @@
 package id.sukiapps.hermes.ui.chat
 
+import androidx.compose.ui.draw.shadow
+
+import androidx.compose.animation.animateContentSize
+
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +17,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -30,19 +35,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.Reply
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.Reply
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -59,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -97,6 +103,13 @@ fun InputBar(
     isStreaming: Boolean,
     replyDraft: ReplyDraft? = null,
     onCancelReply: () -> Unit = {},
+    // code81: mesin composer Rust — saran /shortcut & @mention, undo/redo.
+    suggestions: List<String> = emptyList(),
+    onSuggestion: (String) -> Unit = {},
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
@@ -212,6 +225,66 @@ fun InputBar(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
+        // code81: popup saran shortcut/mention dari mesin composer.
+        if (suggestions.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
+                shadowElevation = 3.dp,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+            ) {
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    suggestions.take(6).forEach { s ->
+                        Text(
+                            s,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { onSuggestion(s) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+            }
+        }
+        // code81: hitung token perkiraan + undo/redo, halus di atas kapsul.
+        if (input.isNotBlank()) {
+            val st = remember(input) {
+                id.sukiapps.hermes.domain.chat.ComposerEngine.stats(input)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "≈" + st.tokens + " token · " + st.words + " kata · " +
+                        st.chars + " karakter",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.weight(1f)
+                )
+                if (canUndo) {
+                    Text(
+                        "Urungkan", fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onUndo() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                if (canRedo) {
+                    Text(
+                        "Ulangi edit", fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onRedo() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
         // v10: strip reply-quote ala WhatsApp DI ATAS InputBar.
         if (replyDraft != null) {
             ReplyDraftStrip(
@@ -224,8 +297,10 @@ fun InputBar(
             id.sukiapps.hermes.domain.chat.ComposerCore.RecordState.IDLE
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                shadowElevation = 3.dp,
                 modifier = Modifier.fillMaxWidth()
                     .padding(bottom = 6.dp)
             ) {
@@ -247,8 +322,7 @@ fun InputBar(
                         id.sukiapps.hermes.domain.chat.ComposerCore
                             .formatTimer(recordSeconds),
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme
-                            .onErrorContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.width(10.dp))
                     Row(
@@ -264,7 +338,7 @@ fun InputBar(
                                 Modifier.width(3.dp)
                                     .height((4 + 24 * h).dp)
                                     .background(
-                                        MaterialTheme.colorScheme.error,
+                                        MaterialTheme.colorScheme.primary,
                                         RoundedCornerShape(2.dp)
                                     )
                             )
@@ -280,10 +354,9 @@ fun InputBar(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
-                            Icons.Filled.Delete,
+                            Icons.Rounded.Delete,
                             contentDescription = "Buang rekaman",
-                            tint = MaterialTheme.colorScheme
-                                .onErrorContainer
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (recordState == id.sukiapps.hermes.domain.chat
@@ -299,10 +372,9 @@ fun InputBar(
                             modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
-                                Icons.Filled.Stop,
+                                Icons.Rounded.Stop,
                                 contentDescription = "Stop rekam",
-                                tint = MaterialTheme.colorScheme
-                                    .onErrorContainer
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     } else {
@@ -317,10 +389,9 @@ fun InputBar(
                             modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
-                                Icons.Filled.ArrowUpward,
+                                Icons.Rounded.ArrowUpward,
                                 contentDescription = "Kirim rekaman",
-                                tint = MaterialTheme.colorScheme
-                                    .onErrorContainer
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -329,11 +400,25 @@ fun InputBar(
         }
 
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            shadowElevation = 6.dp,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = 2.dp,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+            border = BorderStroke(
+                1.dp,
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.20f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                    )
+                )
+            ),
             modifier = Modifier.fillMaxWidth()
+                .animateContentSize(
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                    )
+                )
         ) {
             Row(
                 modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
@@ -342,10 +427,10 @@ fun InputBar(
                 // + lampiran di DALAM pill kiri → menu opsi.
                 IconButton(
                     onClick = { attachOpen = true },
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Add,
+                        imageVector = Icons.Rounded.Add,
                         contentDescription = "Lampiran & aksi",
                         modifier = Modifier.size(HermesIcons.glyph),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -357,41 +442,45 @@ fun InputBar(
                 ) {
                     DropdownMenuItem(
                         text = { Text("Galeri foto") },
-                        leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onPickImage() }
                     )
                     DropdownMenuItem(
                         text = { Text("Video") },
-                        leadingIcon = { Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingIcon = { Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onPickVideo() }
                     )
                     DropdownMenuItem(
                         text = { Text("Kamera") },
-                        leadingIcon = { Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onTakePhoto() }
                     )
                     DropdownMenuItem(
                         text = { Text("File / dokumen") },
-                        leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onPickDocument() }
                     )
                     DropdownMenuItem(
                         text = { Text("Ambil dari web") },
-                        leadingIcon = { Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onWebFetch() }
                     )
                 }
+                var composerFocused by remember { mutableStateOf(false) }
                 TextField(
                     value = input,
                     onValueChange = onInputChange,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp, max = 120.dp),
+                        .heightIn(min = 40.dp, max = 120.dp)
+                        .onFocusChanged { composerFocused = it.isFocused },
                     placeholder = {
-                        Text(
-                            "Tulis pesan…",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (!composerFocused) {
+                            Text(
+                                "Tulis pesan…",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     },
                     maxLines = 6,
                     colors = TextFieldDefaults.colors(
@@ -405,8 +494,10 @@ fun InputBar(
                         cursorColor = AppAccent
                     )
                 )
-                // Mic + tombol kirim di DALAM pill kanan.
-                IconButton(
+                // Mic sembunyi saat merekam (satu kontrol suara saja).
+                if (recordState == id.sukiapps.hermes.domain.chat
+                        .ComposerCore.RecordState.IDLE
+                ) IconButton(
                     onClick = {
                         if (androidx.core.content.ContextCompat
                                 .checkSelfPermission(
@@ -420,10 +511,10 @@ fun InputBar(
                             )
                         }
                     },
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Mic,
+                        imageVector = Icons.Rounded.Mic,
                         contentDescription = "Rekam suara",
                         modifier = Modifier.size(HermesIcons.glyph),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -442,7 +533,7 @@ fun InputBar(
                     ) == 0f
                 }
                 Box(
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isStreaming && !reducedMotion) {
@@ -455,7 +546,8 @@ fun InputBar(
                     }
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(44.dp)
+                            .shadow(4.dp, CircleShape, clip = false)
                             .background(
                                 brush = if (isStreaming || input.isNotBlank()) {
                                     androidx.compose.ui.graphics.Brush.linearGradient(
@@ -472,6 +564,12 @@ fun InputBar(
                                     )
                                 },
                                 shape = CircleShape
+                            )
+                            .border(
+                                if (showStop) 2.dp else 0.dp,
+                                if (showStop) MaterialTheme.colorScheme.onSurface
+                                else Color.Transparent,
+                                CircleShape
                             )
                             .clickable(
                                 enabled = isStreaming || input.isNotBlank()
@@ -512,7 +610,7 @@ fun InputBar(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Filled.ArrowUpward,
+                                    imageVector = Icons.Rounded.ArrowUpward,
                                     contentDescription = if (isStreaming) {
                                         "Sela / koreksi"
                                     } else "Kirim",
@@ -564,7 +662,7 @@ private fun ReplyDraftStrip(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Filled.Reply,
+                        Icons.Rounded.Reply,
                         contentDescription = null,
                         modifier = Modifier.size(HermesIcons.glyphSmall),
                         tint = AppAccent
@@ -592,7 +690,7 @@ private fun ReplyDraftStrip(
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Close,
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = "Batalkan balasan",
                     modifier = Modifier.size(HermesIcons.glyphSmall),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant

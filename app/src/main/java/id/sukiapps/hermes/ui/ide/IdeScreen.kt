@@ -22,9 +22,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,7 +88,7 @@ fun IdeScreen(
     val selected = ideas.find { it.id == selectedId }
     BackHandler(enabled = selectedId != null) { selectedId = null }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, containerColor = androidx.compose.ui.graphics.Color.Transparent) { pad ->
         if (selected != null) {
             IdeaDetail(
                 idea = selected,
@@ -124,7 +126,7 @@ fun IdeScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Icon(
-                            Icons.Filled.Add,
+                            Icons.Rounded.Add,
                             contentDescription = "Tambah ide",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -144,7 +146,9 @@ fun IdeScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Membuat ide…")
                     } else {
-                        Text("✨ Buat dari obrolan")
+                        Icon(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Buat dari obrolan", fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -153,11 +157,12 @@ fun IdeScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Belum ada ide. Ketuk + untuk menambah.",
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(32.dp)
+                        id.sukiapps.hermes.ui.theme.HermesEmptyState(
+                            title = "Belum ada ide",
+                            message = "Tangkap ide pertama Kapten, atau minta Hermes menggali dari obrolan.",
+                            actionLabel = "Buat ide",
+                            onAction = { showAdd = true },
+                            icon = androidx.compose.material.icons.Icons.Rounded.Lightbulb
                         )
                     }
                 } else {
@@ -172,7 +177,8 @@ fun IdeScreen(
                             )
                             HorizontalDivider(
                                 modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outline
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
                             )
                         }
                     }
@@ -225,7 +231,7 @@ private fun IdeaRow(idea: IdeaEntity, onClick: () -> Unit) {
             }
         }
         Icon(
-            Icons.Filled.ChevronRight,
+            Icons.Rounded.ChevronRight,
             contentDescription = null,
             tint = cs.onSurfaceVariant
         )
@@ -265,7 +271,7 @@ private fun IdeaDetail(
             }
             IconButton(onClick = { confirmDelete = true }) {
                 Icon(
-                    Icons.Filled.Delete,
+                    Icons.Rounded.Delete,
                     contentDescription = "Hapus ide",
                     tint = AppDanger
                 )
