@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.agent
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,10 +50,10 @@ fun AktivitasScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Aktivitas") },
+                title = { Text(Lang.tr("Aktivitas")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Kembali")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = Lang.tr("Kembali"))
                     }
                 }
             )
@@ -86,7 +87,7 @@ fun AktivitasScreen(
             OutlinedButton(
                 onClick = onOpenSoul,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Kelola TODO.md di Jiwa Hermes") }
+            ) { Text(Lang.tr("Kelola TODO.md di Jiwa Hermes")) }
         }
     }
 }

@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.agenthub
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.app.Activity
 import android.content.Intent
@@ -98,21 +99,21 @@ fun AgentHubScreen(
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("Kembali")
+                Text(Lang.tr("Kembali"))
             }
             Spacer(Modifier.weight(1f))
-            Text("Hermes Agent by SukiApps", style = MaterialTheme.typography.labelSmall,
+            Text(Lang.tr("Hermes Agent by SukiApps"), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         id.sukiapps.hermes.ui.theme.HermesStoryReveal(0) {
             id.sukiapps.hermes.ui.theme.HermesEditorialHero(
                 eyebrow = "Satu Komando, Semua Beres",
-                title = "Agent Hub",
+                title = Lang.tr("Agent Hub"),
                 subtitle = "Hanya fitur yang benar-benar jalan. Aksi sensitif selalu lewat izin Kapten; secret hanya di KeyVault."
             )
         }
         if (section == "Konektor") {
-            Text("Konektor — Satu Komando, Semua Beres",
+            Text(Lang.tr("Konektor — Satu Komando, Semua Beres"),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary)
             sections.drop(1).forEachIndexed { idx, s ->
@@ -131,7 +132,7 @@ fun AgentHubScreen(
                 }
             }
         } else {
-            TextButton(onClick = { section = "Konektor" }) { Text("Kembali ke Konektor") }
+            TextButton(onClick = { section = "Konektor" }) { Text(Lang.tr("Kembali ke Konektor")) }
         }
         if (status.isNotBlank()) {
             Card(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -195,12 +196,12 @@ private fun NextSection(vm: AgentHubViewModel, note: (String) -> Unit,
             }.onFailure { ocrResult = "OCR gagal: ${it.message}" }
         }
     }
-    Text("Fitur berikutnya", style = MaterialTheme.typography.titleMedium,
+    Text(Lang.tr("Fitur berikutnya"), style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
 
-    Text("SearXNG satu ketuk (Termux di HP ini)",
+    Text(Lang.tr("SearXNG satu ketuk (Termux di HP ini)"),
         style = MaterialTheme.typography.titleSmall)
-    Text("Cek sehat nyata ke 127.0.0.1:8888. Nyalakan/matikan mengirim " +
+    Text(Lang.tr("Cek sehat nyata ke 127.0.0.1:8888. Nyalakan/matikan mengirim ") +
         "perintah ke Termux bila Termux mengizinkan aplikasi luar " +
         "(allow-external-apps); bila ditolak, perintah disalin untuk " +
         "ditempel — status tidak diklaim berhasil tanpa cek sehat.",
@@ -214,18 +215,18 @@ private fun NextSection(vm: AgentHubViewModel, note: (String) -> Unit,
                     { "SearXNG SEHAT: ${it.size} hasil uji." },
                     { "SearXNG TIDAK sehat: ${it.message}" }))
             }
-        }) { Text("Cek sehat") }
+        }) { Text(Lang.tr("Cek sehat")) }
         OutlinedButton(onClick = {
             note(termuxCommand(ctx,
                 id.sukiapps.hermes.domain.next.NextFeatures.SEARXNG_START_CMD))
-        }) { Text("Nyalakan") }
+        }) { Text(Lang.tr("Nyalakan")) }
         OutlinedButton(onClick = {
             note(termuxCommand(ctx,
                 id.sukiapps.hermes.domain.next.NextFeatures.SEARXNG_STOP_CMD))
-        }) { Text("Matikan") }
+        }) { Text(Lang.tr("Matikan")) }
     }
 
-    Text("Ekspor relay (satu .txt)", style = MaterialTheme.typography.titleSmall)
+    Text(Lang.tr("Ekspor relay (satu .txt)"), style = MaterialTheme.typography.titleSmall)
     Button(onClick = {
         scope.launch {
             val soul = id.sukiapps.hermes.data.agent.AgentFiles
@@ -235,15 +236,15 @@ private fun NextSection(vm: AgentHubViewModel, note: (String) -> Unit,
             val todo = id.sukiapps.hermes.data.agent.AgentFiles
                 .read(ctx, "todo.md")
             val text = id.sukiapps.hermes.domain.next.NextFeatures
-                .relayText("soul+memory+todo", soul, mem, todo, "")
+                .relayText(Lang.tr("soul+memory+todo"), soul, mem, todo, "")
             val f = java.io.File(AgentHubStore.sandboxDir(ctx), "relay-hermes.txt")
             f.writeText(text)
             note("Relay tersimpan: sandbox/${f.name} (${text.length} karakter). " +
                 "Satu file teks siap ditempel ke Claude/Gemini.")
         }
-    }) { Text("Buat file relay") }
+    }) { Text(Lang.tr("Buat file relay")) }
 
-    Text("Pengingat dari chat", style = MaterialTheme.typography.titleSmall)
+    Text(Lang.tr("Pengingat dari chat"), style = MaterialTheme.typography.titleSmall)
     Field(reminder, { reminder = it },
         "Contoh: ingatkan beli semen 30 menit lagi / jam 19:30")
     Button(onClick = {
@@ -262,21 +263,21 @@ private fun NextSection(vm: AgentHubViewModel, note: (String) -> Unit,
             note("Pengingat \"${parsed.text}\" dijadwalkan " +
                 "${parsed.delayMinutes} menit lagi (WorkManager).")
         }
-    }) { Text("Jadwalkan pengingat") }
+    }) { Text(Lang.tr("Jadwalkan pengingat")) }
 
-    Text("OCR foto dokumen (ML Kit on-device)",
+    Text(Lang.tr("OCR foto dokumen (ML Kit on-device)"),
         style = MaterialTheme.typography.titleSmall)
     Button(onClick = { ocrLauncher.launch("image/*") }) {
-        Text("Pilih foto dokumen")
+        Text(Lang.tr("Pilih foto dokumen"))
     }
     if (ocrResult.isNotBlank()) {
         Text(ocrResult, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { toChat(ocrResult, "Hasil OCR") }) {
-            Text("Kirim hasil OCR ke chat")
+            Text(Lang.tr("Kirim hasil OCR ke chat"))
         }
     }
 
-    Text("Ringkasan suara harian", style = MaterialTheme.typography.titleSmall)
+    Text(Lang.tr("Ringkasan suara harian"), style = MaterialTheme.typography.titleSmall)
     Button(onClick = {
         scope.launch {
             val todo = id.sukiapps.hermes.data.agent.AgentFiles
@@ -294,10 +295,10 @@ private fun NextSection(vm: AgentHubViewModel, note: (String) -> Unit,
             tts.speak(summary,
                 android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "daily")
         }
-    }) { Text("Bacakan ringkasan hari ini") }
+    }) { Text(Lang.tr("Bacakan ringkasan hari ini")) }
 
-    Text("Mode offline model lokal", style = MaterialTheme.typography.titleSmall)
-    Text("Preset endpoint llama.cpp/Termux OpenAI-compatible " +
+    Text(Lang.tr("Mode offline model lokal"), style = MaterialTheme.typography.titleSmall)
+    Text(Lang.tr("Preset endpoint llama.cpp/Termux OpenAI-compatible ") +
         "http://127.0.0.1:8080/v1. Model lokal harus jalan di Termux; " +
         "Hermes tidak mengklaim offline sebelum endpoint itu menjawab. " +
         "Ganti base URL di Pengaturan > Model/API bila memakai preset ini.",
@@ -313,7 +314,7 @@ private fun NextSection(vm: AgentHubViewModel, note: (String) -> Unit,
                 "Hasil probe mentah: " + r.fold(
                     { "menjawab" }, { it.message ?: "tidak menjawab" }))
         }
-    }) { Text("Cek endpoint lokal") }
+    }) { Text(Lang.tr("Cek endpoint lokal")) }
 }
 
 private fun termuxCommand(ctx: android.content.Context, cmd: String): String {
@@ -332,7 +333,7 @@ private fun termuxCommand(ctx: android.content.Context, cmd: String): String {
     } catch (e: Exception) {
         val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
             as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("searxng", cmd))
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(Lang.tr("searxng"), cmd))
         "Termux menolak perintah luar (${e.message}). Perintah sudah " +
             "disalin — tempel di Termux: $cmd"
     }
@@ -344,10 +345,10 @@ private fun AgentFilesSection(note: (String) -> Unit, bump: () -> Unit) {
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf<String?>(null) }
     var content by remember { mutableStateOf("") }
-    Text("Folder workflow/agent files (profil Hermes)",
+    Text(Lang.tr("Folder workflow/agent files (profil Hermes)"),
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
-    Text("Satu sumber kebenaran: file ini dibaca chat/tools berikutnya; " +
+    Text(Lang.tr("Satu sumber kebenaran: file ini dibaca chat/tools berikutnya; ") +
         "hasil chat (memory write-back, todo, skill terpasang) kembali " +
         "ke file ini. features.md read-only.")
     id.sukiapps.hermes.data.agent.AgentFiles.listAll(ctx)
@@ -396,8 +397,8 @@ private fun AgentFilesSection(note: (String) -> Unit, bump: () -> Unit) {
                         bump()
                     }
                 }
-            ) { Text("Simpan") }
-            OutlinedButton(onClick = { open = null }) { Text("Tutup") }
+            ) { Text(Lang.tr("Simpan")) }
+            OutlinedButton(onClick = { open = null }) { Text(Lang.tr("Tutup")) }
         }
         if (name == "features.md") Text(
             "features.md read-only (manual fitur aplikasi).",
@@ -407,13 +408,13 @@ private fun AgentFilesSection(note: (String) -> Unit, bump: () -> Unit) {
 
 @Composable
 private fun UpgradeSection(onOpen: () -> Unit) {
-    Text("Upgrade diri otomatis (Minta Fitur)", style = MaterialTheme.typography.titleMedium,
+    Text(Lang.tr("Upgrade diri otomatis (Minta Fitur)"), style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
-    Text("Status tahap: 1 tulis permintaan → 2 AI buat draf patch → " +
+    Text(Lang.tr("Status tahap: 1 tulis permintaan → 2 AI buat draf patch → ") +
         "3 kamu review → 4 push lewat PermissionGate → 5 GitHub Actions " +
         "auto-build. Belum push = belum ada perubahan; cocok perubahan kecil.")
     Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Text("Buka Minta Fitur")
+        Text(Lang.tr("Buka Minta Fitur"))
     }
 }
 
@@ -424,7 +425,7 @@ private fun SkillCatalogSection(
     val ctx = LocalContext.current
     val installedDocs = AgentHubStore.listSkills(ctx)
     val installed = installedDocs.map { it.meta.name }.toSet()
-    Text("Skill yang bisa langsung dipasang & dimuat ke chat",
+    Text(Lang.tr("Skill yang bisa langsung dipasang & dimuat ke chat"),
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
     installedDocs.forEach { doc ->
@@ -438,11 +439,11 @@ private fun SkillCatalogSection(
                     Button(onClick = {
                         val loaded = SkillCatalog.loadApproved(doc, true)
                         if (loaded != null) toChat(loaded, "Skill ${doc.meta.name}")
-                    }) { Text("Setujui & muat ke chat") }
+                    }) { Text(Lang.tr("Setujui & muat ke chat")) }
                     OutlinedButton(onClick = {
                         AgentHubStore.deleteSkill(ctx, doc.meta.name)
                         note("Skill ${doc.meta.name} dihapus."); bump()
-                    }) { Text("Hapus") }
+                    }) { Text(Lang.tr("Hapus")) }
                 }
             }
         }
@@ -467,7 +468,7 @@ private fun SkillCatalogSection(
                     note(if (saved != null) "Skill $name terpasang."
                         else "Gagal memasang $name.")
                     if (saved != null) bump()
-                }) { Text("Pasang skill") }
+                }) { Text(Lang.tr("Pasang skill")) }
             }
         }
     }
@@ -509,10 +510,10 @@ private fun LocalSearchSection(
             busy = false
         }
     }
-    Text("Pencarian lokal di HP ini",
+    Text(Lang.tr("Pencarian lokal di HP ini"),
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
-    Text("Chat hanya memakai pencarian lokal ini. Bila mati, Hermes " +
+    Text(Lang.tr("Chat hanya memakai pencarian lokal ini. Bila mati, Hermes ") +
         "bilang jujur dan tidak pindah diam-diam ke layanan lain.",
         style = MaterialTheme.typography.bodySmall)
     Field(searxUrl, { searxUrl = it }, "Alamat pencarian lokal")
@@ -521,12 +522,12 @@ private fun LocalSearchSection(
             val c = JSONObject(cfg.toString()).apply { put("searxng_url", searxUrl.trim()) }
             AgentHubStore.saveProviderConfig(ctx, c)
             note("Alamat pencarian tersimpan.")
-        }) { Text("Simpan") }
+        }) { Text(Lang.tr("Simpan")) }
         OutlinedButton(onClick = {
             clipboard.setText(androidx.compose.ui.text.AnnotatedString(
                 id.sukiapps.hermes.domain.next.NextFeatures.SEARXNG_START_CMD))
             note("Perintah menyalakan pencarian disalin. Tempel di Termux.")
-        }) { Text("Salin perintah nyalakan") }
+        }) { Text(Lang.tr("Salin perintah nyalakan")) }
     }
     Field(query, { query = it }, "Uji pencarian")
     Button(enabled = !busy, onClick = { runSearch() }) {
@@ -538,16 +539,16 @@ private fun LocalSearchSection(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (failed) {
-                Button(enabled = !busy, onClick = { runSearch() }) { Text("Coba lagi") }
+                Button(enabled = !busy, onClick = { runSearch() }) { Text(Lang.tr("Coba lagi")) }
                 OutlinedButton(onClick = {
                     note(termuxCommand(ctx,
                         id.sukiapps.hermes.domain.next.NextFeatures.SEARXNG_START_CMD))
-                }) { Text("Nyalakan di Termux") }
+                }) { Text(Lang.tr("Nyalakan di Termux")) }
             }
             OutlinedButton(
                 enabled = !failed,
                 onClick = { toChat(result, "Hasil pencarian lokal") }
-            ) { Text("Kirim ke chat") }
+            ) { Text(Lang.tr("Kirim ke chat")) }
         }
     }
 }
@@ -575,7 +576,7 @@ private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
         accounts = vm.remote.relayAccounts()
         activeId = vm.remote.relayActiveAccountId()
     }
-    Text("Relay/A2A + Multi-Account + Tim Agent",
+    Text(Lang.tr("Relay/A2A + Multi-Account + Tim Agent"),
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
     Text(
@@ -586,7 +587,7 @@ private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
             "tanpa API key pesan tetap QUEUED jujur.",
         style = MaterialTheme.typography.bodySmall
     )
-    Text("Akun Muse AI", style = MaterialTheme.typography.titleSmall,
+    Text(Lang.tr("Akun Muse AI"), style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary)
     accounts.forEach { a ->
         Row(
@@ -611,7 +612,7 @@ private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         if (ok) note(vm.remote.relaySwitchAccount(a.id))
                         refresh()
                     }
-                }) { Text("Pakai") }
+                }) { Text(Lang.tr("Pakai")) }
                 OutlinedButton(onClick = {
                     scope.launch {
                         val ok = vm.gate.request(
@@ -624,9 +625,9 @@ private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         if (ok) note(vm.remote.relayDeleteAccount(a.id))
                         refresh()
                     }
-                }) { Text("Hapus") }
+                }) { Text(Lang.tr("Hapus")) }
             } else {
-                Text("aktif", color = MaterialTheme.colorScheme.primary,
+                Text(Lang.tr("aktif"), color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelMedium)
             }
         }
@@ -643,10 +644,10 @@ private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
             refresh()
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Tambah akun + tim/agent sendiri") }
+    ) { Text(Lang.tr("Tambah akun + tim/agent sendiri")) }
     OutlinedTextField(
         value = accountKey, onValueChange = { accountKey = it },
-        label = { Text("API key akun aktif (tersimpan terenkripsi, tidak ditampilkan)") },
+        label = { Text(Lang.tr("API key akun aktif (tersimpan terenkripsi, tidak ditampilkan)")) },
         visualTransformation =
             androidx.compose.ui.text.input.PasswordVisualTransformation(),
         singleLine = true, modifier = Modifier.fillMaxWidth()
@@ -659,8 +660,8 @@ private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
             refresh()
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Simpan key akun aktif ke KeyVault") }
-    Text("Broadcast & tugas tim", style = MaterialTheme.typography.titleSmall,
+    ) { Text(Lang.tr("Simpan key akun aktif ke KeyVault")) }
+    Text(Lang.tr("Broadcast & tugas tim"), style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary)
     Field(topic, { topic = it }, "Topic broadcast")
     Field(body, { body = it }, "Isi broadcast / tugas tim",
@@ -717,7 +718,7 @@ private fun RelaySection(vm: AgentHubViewModel, note: (String) -> Unit) {
     OutlinedButton(onClick = {
         refresh()
         note("Akun/tim/inbox/outbox dimuat ulang.")
-    }, modifier = Modifier.fillMaxWidth()) { Text("Muat ulang status") }
+    }, modifier = Modifier.fillMaxWidth()) { Text(Lang.tr("Muat ulang status")) }
     Card(Modifier.fillMaxWidth()) {
         Text(snapshot, Modifier.padding(10.dp),
             style = MaterialTheme.typography.bodySmall)
@@ -769,7 +770,7 @@ private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
         }
     }
 
-    Text("Design / Coding / Test Lab",
+    Text(Lang.tr("Design / Coding / Test Lab"),
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
     Text(
@@ -810,12 +811,12 @@ private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Buat brief / PRD (artifact project)") }
+        ) { Text(Lang.tr("Buat brief / PRD (artifact project)")) }
         OutlinedButton(
             enabled = !running,
             onClick = { picker.launch("image/*") },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("Pilih screenshot → analisis UI") }
+        ) { Text(Lang.tr("Pilih screenshot → analisis UI")) }
     }
     Button(
         enabled = !running && instruction.isNotBlank(),
@@ -867,9 +868,9 @@ private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             }
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Alur tim: brief → desain → kode → review → tes") }
+    ) { Text(Lang.tr("Alur tim: brief → desain → kode → review → tes")) }
 
-    Text("Project workspace", style = MaterialTheme.typography.titleSmall,
+    Text(Lang.tr("Project workspace"), style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary)
     Field(projectName, { projectName = it }, "Nama project baru")
     Field(projectRepo, { projectRepo = it }, "Repo URL (opsional)")
@@ -881,16 +882,16 @@ private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             projectName = ""; projectRepo = ""; refresh()
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Tambah project (terisolasi per akun)") }
+    ) { Text(Lang.tr("Tambah project (terisolasi per akun)")) }
 
-    Text("Backend bengkel", style = MaterialTheme.typography.titleSmall,
+    Text(Lang.tr("Backend bengkel"), style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary)
     Field(backendLabel, { backendLabel = it }, "Label backend")
     Field(backendUrl, { backendUrl = it },
         "Base URL backend (mis. http://100.x.x.x:8766)")
     OutlinedTextField(
         value = backendToken, onValueChange = { backendToken = it },
-        label = { Text("Token backend (KeyVault, tidak ditampilkan)") },
+        label = { Text(Lang.tr("Token backend (KeyVault, tidak ditampilkan)")) },
         visualTransformation =
             androidx.compose.ui.text.input.PasswordVisualTransformation(),
         singleLine = true, modifier = Modifier.fillMaxWidth()
@@ -902,7 +903,7 @@ private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             backendToken = ""; refresh()
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Simpan backend + token ke KeyVault") }
+    ) { Text(Lang.tr("Simpan backend + token ke KeyVault")) }
     Button(
         enabled = !running,
         onClick = {
@@ -914,9 +915,9 @@ private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             }
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Cek Kesehatan + Sinkron Job") }
+    ) { Text(Lang.tr("Cek Kesehatan + Sinkron Job")) }
 
-    Text("Model router per peran", style = MaterialTheme.typography.titleSmall,
+    Text(Lang.tr("Model router per peran"), style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
@@ -937,11 +938,11 @@ private fun LabSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             refresh()
         },
         modifier = Modifier.fillMaxWidth()
-    ) { Text("Simpan model router") }
+    ) { Text(Lang.tr("Simpan model router")) }
 
     OutlinedButton(onClick = {
         refresh(); note("Status Lab dimuat ulang.")
-    }, modifier = Modifier.fillMaxWidth()) { Text("Muat ulang status Lab") }
+    }, modifier = Modifier.fillMaxWidth()) { Text(Lang.tr("Muat ulang status Lab")) }
     Card(Modifier.fillMaxWidth()) {
         Text(snapshot, Modifier.padding(10.dp),
             style = MaterialTheme.typography.bodySmall)
@@ -970,14 +971,14 @@ private fun PlanningSection(
     var goal by remember { mutableStateOf("") }
     var plan by remember { mutableStateOf<AgentPlan?>(null) }
     var running by remember { mutableStateOf(false) }
-    Text("Mesin planning: rencana terlihat dulu, read-only jalan " +
+    Text(Lang.tr("Mesin planning: rencana terlihat dulu, read-only jalan ") +
         "otomatis, tulis wajib izin, hasil diverifikasi.")
     Field(goal, { goal = it }, "Tujuan (boleh berisi URL / kata riset / tulis)")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = {
             plan = PlanBuilder.fromGoal(goal)
             note(plan!!.validate() ?: "Rencana dibuat. Periksa lalu jalankan.")
-        }) { Text("Buat rencana") }
+        }) { Text(Lang.tr("Buat rencana")) }
         Button(enabled = plan != null && !running, onClick = {
             val p = plan ?: return@Button
             running = true
@@ -1038,7 +1039,7 @@ private fun PlanningSection(
         }
         OutlinedButton(onClick = {
             toChat("[Hasil planning]\n" + p.render(), "Hasil planning")
-        }) { Text("Kirim hasil ke chat") }
+        }) { Text(Lang.tr("Kirim hasil ke chat")) }
     }
 }
 
@@ -1052,9 +1053,9 @@ private fun SkillsSection(
     var name by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
-    Text("Skills on-demand: katalog hemat token; isi hanya dimuat " +
+    Text(Lang.tr("Skills on-demand: katalog hemat token; isi hanya dimuat ") +
         "setelah kamu menyetujui per skill.")
-    if (skills.isEmpty()) Text("Belum ada skill. Tambah di bawah.")
+    if (skills.isEmpty()) Text(Lang.tr("Belum ada skill. Tambah di bawah."))
     skills.forEach { doc ->
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(10.dp)) {
@@ -1063,11 +1064,11 @@ private fun SkillsSection(
                     Button(onClick = {
                         val loaded = SkillCatalog.loadApproved(doc, true)
                         if (loaded != null) toChat(loaded, "Skill ${doc.meta.name}")
-                    }) { Text("Setujui & muat ke chat") }
+                    }) { Text(Lang.tr("Setujui & muat ke chat")) }
                     OutlinedButton(onClick = {
                         AgentHubStore.deleteSkill(ctx, doc.meta.name)
                         note("Skill ${doc.meta.name} dihapus."); bump()
-                    }) { Text("Hapus") }
+                    }) { Text(Lang.tr("Hapus")) }
                 }
             }
         }
@@ -1081,7 +1082,7 @@ private fun SkillsSection(
         note(if (saved != null) "Skill ${saved.meta.name} tersimpan."
             else "Gagal: nama harus [a-z][a-z0-9_-] dan isi tidak kosong.")
         if (saved != null) bump()
-    }) { Text("Simpan skill") }
+    }) { Text(Lang.tr("Simpan skill")) }
 }
 
 @Composable
@@ -1090,7 +1091,7 @@ private fun MemorySection(note: (String) -> Unit, bump: () -> Unit) {
     var doc by remember { mutableStateOf(AgentHubStore.readMemory(ctx)) }
     var newEntry by remember { mutableStateOf("") }
     var section by remember { mutableStateOf(MemorySection.MEMORY) }
-    Text("Memory v2: MEMORY (fakta) terpisah dari USER (preferensi). " +
+    Text(Lang.tr("Memory v2: MEMORY (fakta) terpisah dari USER (preferensi). ") +
         "Snapshot saat ini ${MemoryV2.snapshot(doc).length} karakter.")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MemorySection.values().forEach { s ->
@@ -1108,12 +1109,12 @@ private fun MemorySection(note: (String) -> Unit, bump: () -> Unit) {
                         doc = MemoryV2.edit(doc, section, idx, edit)
                         AgentHubStore.writeMemory(ctx, doc)
                         note("Entri diperbarui.")
-                    }) { Text("Simpan edit") }
+                    }) { Text(Lang.tr("Simpan edit")) }
                     OutlinedButton(onClick = {
                         doc = MemoryV2.delete(doc, section, idx)
                         AgentHubStore.writeMemory(ctx, doc)
                         note("Entri dihapus."); bump()
-                    }) { Text("Hapus") }
+                    }) { Text(Lang.tr("Hapus")) }
                 }
             }
         }
@@ -1123,7 +1124,7 @@ private fun MemorySection(note: (String) -> Unit, bump: () -> Unit) {
         doc = MemoryV2.add(doc, section, newEntry)
         AgentHubStore.writeMemory(ctx, doc)
         newEntry = ""; note("Entri ditambah."); bump()
-    }) { Text("Tambah entri") }
+    }) { Text(Lang.tr("Tambah entri")) }
 }
 
 @Composable
@@ -1133,7 +1134,7 @@ private fun ProjectsSection(note: (String) -> Unit, bump: () -> Unit) {
     var active by remember { mutableStateOf(AgentHubStore.activeProjectId(ctx)) }
     var name by remember { mutableStateOf("") }
     var instr by remember { mutableStateOf("") }
-    Text("Proyek aktif instruksinya disuntik ke system prompt chat.")
+    Text(Lang.tr("Proyek aktif instruksinya disuntik ke system prompt chat."))
     projects.forEach { p ->
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(10.dp)) {
@@ -1143,7 +1144,7 @@ private fun ProjectsSection(note: (String) -> Unit, bump: () -> Unit) {
                     Button(onClick = {
                         active = p.id; AgentHubStore.setActiveProject(ctx, p.id)
                         note("Proyek ${p.name} aktif untuk chat.")
-                    }) { Text("Aktifkan") }
+                    }) { Text(Lang.tr("Aktifkan")) }
                     OutlinedButton(onClick = {
                         projects = projects.filter { it.id != p.id }
                         AgentHubStore.saveProjects(ctx, projects)
@@ -1151,7 +1152,7 @@ private fun ProjectsSection(note: (String) -> Unit, bump: () -> Unit) {
                             active = ""; AgentHubStore.setActiveProject(ctx, "")
                         }
                         note("Proyek dihapus."); bump()
-                    }) { Text("Hapus") }
+                    }) { Text(Lang.tr("Hapus")) }
                 }
             }
         }
@@ -1166,7 +1167,7 @@ private fun ProjectsSection(note: (String) -> Unit, bump: () -> Unit) {
         projects = projects + p
         AgentHubStore.saveProjects(ctx, projects)
         name = ""; instr = ""; note("Proyek tersimpan."); bump()
-    }) { Text("Simpan proyek") }
+    }) { Text(Lang.tr("Simpan proyek")) }
 }
 
 @Composable
@@ -1177,7 +1178,7 @@ private fun CanvasSection(
     var docs by remember { mutableStateOf(AgentHubStore.listCanvas(ctx)) }
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
-    Text("Canvas/artifacts berversi: tiap edit jadi versi baru, bisa revert.")
+    Text(Lang.tr("Canvas/artifacts berversi: tiap edit jadi versi baru, bisa revert."))
     docs.forEach { d ->
         var edit by remember(d.id, d.versions.size) { mutableStateOf(d.current) }
         Card(Modifier.fillMaxWidth()) {
@@ -1189,17 +1190,17 @@ private fun CanvasSection(
                         docs = docs.map { if (it.id == d.id) it.edit(edit) else it }
                         AgentHubStore.saveCanvas(ctx, docs)
                         note("Versi baru tersimpan."); bump()
-                    }) { Text("Simpan versi") }
+                    }) { Text(Lang.tr("Simpan versi")) }
                     OutlinedButton(enabled = d.versions.size > 1, onClick = {
                         docs = docs.map {
                             if (it.id == d.id) it.revert(d.versions.size - 2) else it
                         }
                         AgentHubStore.saveCanvas(ctx, docs)
                         note("Revert ke versi sebelumnya."); bump()
-                    }) { Text("Revert") }
+                    }) { Text(Lang.tr("Revert")) }
                     OutlinedButton(onClick = {
                         toChat("[Canvas: ${d.title}]\n${d.current}", "Canvas")
-                    }) { Text("Ke chat") }
+                    }) { Text(Lang.tr("Ke chat")) }
                 }
             }
         }
@@ -1213,7 +1214,7 @@ private fun CanvasSection(
             listOf(content))
         AgentHubStore.saveCanvas(ctx, docs)
         title = ""; content = ""; note("Canvas dibuat."); bump()
-    }) { Text("Buat canvas") }
+    }) { Text(Lang.tr("Buat canvas")) }
 }
 
 @Composable
@@ -1221,7 +1222,7 @@ private fun BranchSection(vm: AgentHubViewModel, note: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val convs by vm.repo.conversations().collectAsStateWithLifecycle(emptyList())
     var forkAt by remember { mutableStateOf("") }
-    Text("Branching: fork percakapan jadi percakapan baru berisi salinan " +
+    Text(Lang.tr("Branching: fork percakapan jadi percakapan baru berisi salinan ") +
         "pesan sampai titik fork. Jalur asli tidak berubah, tanpa migrasi DB.")
     Field(forkAt, { forkAt = it.filter { c -> c.isDigit() } },
         "Fork setelah pesan ke-N (kosong = semua pesan)")
@@ -1242,7 +1243,7 @@ private fun BranchSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         }
                         note("Cabang dibuat: percakapan #$newId dengan $n pesan.")
                     }
-                }) { Text("Fork") }
+                }) { Text(Lang.tr("Fork")) }
             }
         }
     }
@@ -1259,7 +1260,7 @@ private fun RagSection(
     var query by remember { mutableStateOf("") }
     var result by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Text("RAG lokal hybrid (TF-IDF + cosine bila embedding ada): " +
+    Text(Lang.tr("RAG lokal hybrid (TF-IDF + cosine bila embedding ada): ") +
         "${chunks.size} chunk terindeks di perangkat.")
     Field(source, { source = it }, "Nama sumber dokumen")
     Field(text, { text = it }, "Isi dokumen", false, 4)
@@ -1270,7 +1271,7 @@ private fun RagSection(
         chunks = chunks + RagHybrid.chunk(source.trim(), text)
         AgentHubStore.saveRagChunks(ctx, chunks)
         text = ""; note("Dokumen terindeks."); bump()
-    }) { Text("Indeks dokumen") }
+    }) { Text(Lang.tr("Indeks dokumen")) }
     OutlinedButton(onClick = {
         scope.launch {
             val cfg = AgentHubStore.providerConfig(ctx)
@@ -1297,7 +1298,7 @@ private fun RagSection(
                         "TF-IDF lokal tetap jalan.") }
                 )
         }
-    }) { Text("Pasang embedding BYOK (Voyage/Cloudflare)") }
+    }) { Text(Lang.tr("Pasang embedding BYOK (Voyage/Cloudflare)")) }
     Field(query, { query = it }, "Pertanyaan ke dokumen")
     Button(onClick = {
         scope.launch {
@@ -1321,7 +1322,7 @@ private fun RagSection(
         note("Pencarian RAG selesai: ${hits.size} hasil bersitasi" +
             if (qEmb != null) " (hybrid embedding)." else " (TF-IDF).")
         }
-    }) { Text("Tanya dokumen") }
+    }) { Text(Lang.tr("Tanya dokumen")) }
     if (result.isNotBlank()) {
         Card(Modifier.fillMaxWidth()) {
             Text(result, Modifier.padding(10.dp),
@@ -1329,7 +1330,7 @@ private fun RagSection(
         }
         OutlinedButton(onClick = {
             toChat("[Konteks RAG bersitasi]\n$result\n\nPertanyaan: $query", "RAG")
-        }) { Text("Kirim ke chat") }
+        }) { Text(Lang.tr("Kirim ke chat")) }
     }
 }
 
@@ -1351,7 +1352,7 @@ private fun McpSection(
     var selectedTool by remember { mutableStateOf(-1) }
     var argValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var callResult by remember { mutableStateOf("") }
-    Text("MCP client Streamable HTTP. Hanya server di allowlist kamu; " +
+    Text(Lang.tr("MCP client Streamable HTTP. Hanya server di allowlist kamu; ") +
         "tool read-only bisa dipanggil, write wajib izin.")
     servers.forEach { s ->
         Card(Modifier.fillMaxWidth()) {
@@ -1390,12 +1391,12 @@ private fun McpSection(
                             }
                             note("MCP ${s.name} diperiksa.")
                         }
-                    }) { Text("Cek & daftar tool") }
+                    }) { Text(Lang.tr("Cek & daftar tool")) }
                     OutlinedButton(onClick = {
                         servers = servers.filter { it != s }
                         AgentHubStore.saveMcp(ctx, servers)
                         note("Server dihapus dari allowlist."); bump()
-                    }) { Text("Hapus") }
+                    }) { Text(Lang.tr("Hapus")) }
                 }
             }
         }
@@ -1406,11 +1407,11 @@ private fun McpSection(
                 style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(onClick = { toChat("[MCP tools]\n$toolsText", "MCP") }) {
-            Text("Kirim daftar tool ke chat")
+            Text(Lang.tr("Kirim daftar tool ke chat"))
         }
     }
     if (mcpTools.isNotEmpty()) {
-        Text("Panggil tool (form dari inputSchema server):",
+        Text(Lang.tr("Panggil tool (form dari inputSchema server):"),
             style = MaterialTheme.typography.titleSmall)
         mcpTools.forEachIndexed { idx, (srv, tool) ->
             FilterChip(selected = selectedTool == idx,
@@ -1422,7 +1423,7 @@ private fun McpSection(
             val (srv, tool) = sel
             Text("${srv.name} → ${tool.name}: ${tool.description.take(160)}",
                 style = MaterialTheme.typography.bodySmall)
-            if (tool.fields.isEmpty()) Text("(tanpa argumen)",
+            if (tool.fields.isEmpty()) Text(Lang.tr("(tanpa argumen)"),
                 style = MaterialTheme.typography.bodySmall)
             tool.fields.forEach { f ->
                 Field(argValues[f.name].orEmpty(),
@@ -1462,10 +1463,10 @@ private fun McpSection(
                     style = MaterialTheme.typography.bodySmall)
             }
             OutlinedButton(onClick = { toChat("[Hasil MCP]\n$callResult", "MCP") }) {
-                Text("Kirim hasil ke chat") }
+                Text(Lang.tr("Kirim hasil ke chat")) }
         }
     }
-    Text("Preset MCP (anonim/keyless rate-limited; GitHub pakai PAT kamu):")
+    Text(Lang.tr("Preset MCP (anonim/keyless rate-limited; GitHub pakai PAT kamu):"))
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1499,7 +1500,7 @@ private fun McpSection(
         }
         name = ""; url = ""; token = ""
         note("Server masuk allowlist."); bump()
-    }) { Text("Tambah ke allowlist") }
+    }) { Text(Lang.tr("Tambah ke allowlist")) }
 }
 
 @Composable
@@ -1511,7 +1512,7 @@ private fun ResearchSection(
     var question by remember { mutableStateOf("") }
     var report by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
-    Text("Deep research: rencana multi-query, sumber bersitasi. " +
+    Text(Lang.tr("Deep research: rencana multi-query, sumber bersitasi. ") +
         "Butuh provider search terkonfigurasi; tanpa sumber tidak mengarang.")
     Field(question, { question = it }, "Pertanyaan riset", false, 2)
     Button(enabled = !running, onClick = {
@@ -1557,7 +1558,7 @@ private fun ResearchSection(
                 style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(onClick = { toChat(report, "Laporan riset") }) {
-            Text("Kirim laporan ke chat")
+            Text(Lang.tr("Kirim laporan ke chat"))
         }
     }
 }
@@ -1595,7 +1596,7 @@ private fun VoiceSection(
             note("Pengenalan suara dibatalkan/gagal di perangkat ini.")
         }
     }
-    Text("Suara: STT perangkat + TTS Indonesia + barge-in " +
+    Text(Lang.tr("Suara: STT perangkat + TTS Indonesia + barge-in ") +
         "(berhenti bicara saat kamu menyela). Status: $stateLabel")
     Button(onClick = {
         // Barge-in: bila sedang bicara, sela dulu.
@@ -1609,13 +1610,13 @@ private fun VoiceSection(
         }
         runCatching { launcher.launch(intent) }
             .onFailure { note("STT tidak tersedia di perangkat ini.") }
-    }) { Text("Dengarkan (STT)") }
+    }) { Text(Lang.tr("Dengarkan (STT)")) }
     if (transcript.isNotBlank()) {
         Card(Modifier.fillMaxWidth()) {
             Text(transcript, Modifier.padding(10.dp))
         }
         OutlinedButton(onClick = { toChat(transcript, "Transkrip suara") }) {
-            Text("Kirim transkrip ke chat")
+            Text(Lang.tr("Kirim transkrip ke chat"))
         }
     }
     Field(speakText, { speakText = it }, "Teks untuk dibacakan (TTS)", false, 2)
@@ -1623,7 +1624,7 @@ private fun VoiceSection(
         Button(onClick = {
             session.onReplyReady(); stateLabel = session.state.name
             tts?.speak(speakText, TextToSpeech.QUEUE_FLUSH, null, "hub")
-        }) { Text("Bacakan") }
+        }) { Text(Lang.tr("Bacakan")) }
         OutlinedButton(onClick = {
             if (session.onBargeIn()) {
                 tts?.stop(); stateLabel = session.state.name
@@ -1631,7 +1632,7 @@ private fun VoiceSection(
             } else {
                 tts?.stop(); session.stop(); stateLabel = session.state.name
             }
-        }) { Text("Sela / berhenti") }
+        }) { Text(Lang.tr("Sela / berhenti")) }
     }
 }
 
@@ -1655,12 +1656,12 @@ private fun SandboxSection(note: (String) -> Unit, bump: () -> Unit) {
             OutlinedButton(onClick = {
                 output = runCatching { File(dir, f).readText().take(200_000) }
                     .getOrDefault("(tidak terbaca)")
-            }) { Text("Baca") }
+            }) { Text(Lang.tr("Baca")) }
             OutlinedButton(onClick = {
                 File(dir, f).delete()
                 files = dir.listFiles()?.map { it.name }?.sorted() ?: emptyList()
                 note("File sandbox dihapus.")
-            }) { Text("Hapus") }
+            }) { Text(Lang.tr("Hapus")) }
         }
     }
     Field(fileName, { fileName = it }, "Nama file sandbox")
@@ -1673,7 +1674,7 @@ private fun SandboxSection(note: (String) -> Unit, bump: () -> Unit) {
         target.writeText(fileBody)
         files = dir.listFiles()?.map { it.name }?.sorted() ?: emptyList()
         note("File sandbox tersimpan."); bump()
-    }) { Text("Simpan ke sandbox") }
+    }) { Text(Lang.tr("Simpan ke sandbox")) }
     Field(command, { command = it }, "Perintah sandbox (mis. ls, cat nama.txt)")
     Button(onClick = {
         output = if (!SandboxGuard.commandAllowed(command)) {
@@ -1708,7 +1709,7 @@ private fun SandboxSection(note: (String) -> Unit, bump: () -> Unit) {
                 else -> "Perintah tidak dikenal."
             }
         }
-    }) { Text("Jalankan (aman)") }
+    }) { Text(Lang.tr("Jalankan (aman)")) }
     if (output.isNotBlank()) {
         Card(Modifier.fillMaxWidth()) {
             Text(output, Modifier.padding(10.dp),
@@ -1723,7 +1724,7 @@ private fun ScheduleSection(note: (String) -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var interval by remember { mutableStateOf("60") }
     var aiApproved by remember { mutableStateOf(false) }
-    Text("Tugas terjadwal WorkManager (min 15 menit). Saat jatuh tempo: " +
+    Text(Lang.tr("Tugas terjadwal WorkManager (min 15 menit). Saat jatuh tempo: ") +
         "notifikasi + prompt siap di chat. AI di latar hanya bila kamu " +
         "mencentang persetujuan eksplisit untuk jadwal ini.")
     Field(prompt, { prompt = it }, "Prompt terjadwal", false, 2)
@@ -1731,7 +1732,7 @@ private fun ScheduleSection(note: (String) -> Unit) {
         "Interval menit")
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = aiApproved, onCheckedChange = { aiApproved = it })
-        Text("Saya setuju jadwal INI memanggil AI di latar " +
+        Text(Lang.tr("Saya setuju jadwal INI memanggil AI di latar ") +
             "(biaya provider milik saya)",
             style = MaterialTheme.typography.bodySmall)
     }
@@ -1742,10 +1743,10 @@ private fun ScheduleSection(note: (String) -> Unit) {
                 aiApproved = aiApproved)
             val err = ScheduledPromptWorker.schedule(ctx, spec)
             note(err ?: "Terjadwal tiap ${spec.intervalMinutes} menit.")
-        }) { Text("Jadwalkan") }
+        }) { Text(Lang.tr("Jadwalkan")) }
         OutlinedButton(onClick = {
             ScheduledPromptWorker.cancel(ctx); note("Jadwal dibatalkan.")
-        }) { Text("Batalkan") }
+        }) { Text(Lang.tr("Batalkan")) }
     }
 }
 
@@ -1781,17 +1782,17 @@ private fun ProviderSection(
             searchEp = id.sukiapps.hermes.data.agenthub
                 .ProviderPresets.EXA_SEARCH
             note("Preset Exa dipilih. Isi key Exa milikmu lalu Simpan.")
-        }) { Text("Preset Exa") }
+        }) { Text(Lang.tr("Preset Exa")) }
         OutlinedButton(onClick = {
             searchEp = id.sukiapps.hermes.data.agenthub
                 .ProviderPresets.TAVILY_SEARCH
             note("Preset Tavily dipilih. Isi key Tavily milikmu lalu Simpan.")
-        }) { Text("Preset Tavily") }
+        }) { Text(Lang.tr("Preset Tavily")) }
         OutlinedButton(onClick = {
             note("Preset SearXNG: isi base URL instance milikmu di bawah " +
                 "(format=json wajib aktif di settings.yml), lalu Simpan. " +
                 "Search utama Hermes. Exa/Tavily hanya opsi manual, bukan fallback otomatis.")
-        }) { Text("Preset SearXNG") }
+        }) { Text(Lang.tr("Preset SearXNG")) }
     }
     Field(searchEp, { searchEp = it }, "Endpoint search API (GET ?q=…)")
     Field(searchKey, { searchKey = it }, "Key search (kosong = tidak diubah)")
@@ -1826,7 +1827,7 @@ private fun ProviderSection(
         }
         searchKey = ""; imageKey = ""; cfToken = ""; embKey = ""
         note("Konfigurasi provider tersimpan.")
-    }) { Text("Simpan provider") }
+    }) { Text(Lang.tr("Simpan provider")) }
     Field(searxUrl, { searxUrl = it },
         "Base URL SearXNG (default lokal Termux http://127.0.0.1:8888)")
     Field(query, { query = it }, "Uji search (SearXNG lokal default)")
@@ -1846,7 +1847,7 @@ private fun ProviderSection(
                 onFailure = { result = it.message.orEmpty(); note("Search gagal.") }
             )
         }
-    }) { Text("Cari bersitasi") }
+    }) { Text(Lang.tr("Cari bersitasi")) }
     Field(imgPrompt, { imgPrompt = it }, "Prompt gambar / isi file")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = {
@@ -1863,7 +1864,7 @@ private fun ProviderSection(
                 }
                 note("Generate gambar selesai.")
             }
-        }) { Text("Generate gambar") }
+        }) { Text(Lang.tr("Generate gambar")) }
         OutlinedButton(onClick = {
             scope.launch {
                 val tok = withContext(Dispatchers.IO) {
@@ -1878,7 +1879,7 @@ private fun ProviderSection(
                 }
                 note("FLUX Cloudflare selesai.")
             }
-        }) { Text("FLUX Cloudflare BYOK") }
+        }) { Text(Lang.tr("FLUX Cloudflare BYOK")) }
         OutlinedButton(onClick = {
             scope.launch {
                 result = when (val r = id.sukiapps.hermes.data.agenthub
@@ -1888,7 +1889,7 @@ private fun ProviderSection(
                 }
                 note("Pollinations selesai.")
             }
-        }) { Text("Pollinations gratis") }
+        }) { Text(Lang.tr("Pollinations gratis")) }
         OutlinedButton(onClick = {
             scope.launch {
                 val gen = ConfigurableMediaGenerator(
@@ -1899,7 +1900,7 @@ private fun ProviderSection(
                 }
                 note("File lokal dibuat.")
             }
-        }) { Text("Buat file .md") }
+        }) { Text(Lang.tr("Buat file .md")) }
     }
     if (result.isNotBlank()) {
         Card(Modifier.fillMaxWidth()) {
@@ -1907,7 +1908,7 @@ private fun ProviderSection(
                 style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(onClick = { toChat(result, "Hasil provider") }) {
-            Text("Kirim ke chat")
+            Text(Lang.tr("Kirim ke chat"))
         }
     }
 }
@@ -1915,7 +1916,7 @@ private fun ProviderSection(
 @Composable
 private fun ContextSection(vm: AgentHubViewModel, note: (String) -> Unit) {
     var window by remember { mutableStateOf(vm.prefs.contextWindow.toString()) }
-    Text("Pengaturan konteks: budget token model. Riwayat asli tidak " +
+    Text(Lang.tr("Pengaturan konteks: budget token model. Riwayat asli tidak ") +
         "pernah dihapus; yang melebihi budget diringkas transparan " +
         "dan dicatat di chat. Konteks tidak pernah dianggap unlimited.")
     Field(window, { window = it.filter { c -> c.isDigit() } },
@@ -1928,11 +1929,11 @@ private fun ContextSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             vm.prefs.contextWindow = v
             note("Context window disimpan: $v token.")
         }
-    }) { Text("Simpan konteks") }
-    Text("Provider: " + vm.prefs.baseUrl + " · Model: " +
+    }) { Text(Lang.tr("Simpan konteks")) }
+    Text(Lang.tr("Provider: ") + vm.prefs.baseUrl + " · Model: " +
         vm.prefs.model + " · tool calling: " +
         vm.prefs.toolSupport(vm.prefs.model))
-    Text("Tools chat aktif (read-only): web_search, web_fetch, " +
+    Text(Lang.tr("Tools chat aktif (read-only): web_search, web_fetch, ") +
         "calculator, current_time, memory_recall, agent_files_list, " +
         "agent_files_read, github_repos, github_repo, github_readme, " +
         "github_tree, github_file, github_build_status, vercel_projects, " +
@@ -1942,11 +1943,11 @@ private fun ContextSection(vm: AgentHubViewModel, note: (String) -> Unit) {
         Button(onClick = {
             vm.prefs.model = id.sukiapps.hermes.domain.Prefs.MODEL_AGENT
             note("Model agent/coding: " + vm.prefs.model)
-        }) { Text("DeepSeek agent") }
+        }) { Text(Lang.tr("DeepSeek agent")) }
         OutlinedButton(onClick = {
             vm.prefs.model = id.sukiapps.hermes.domain.Prefs.MODEL_FAST
             note("Model cepat: " + vm.prefs.model)
-        }) { Text("SenseNova cepat") }
+        }) { Text(Lang.tr("SenseNova cepat")) }
     }
     val scope = rememberCoroutineScope()
     OutlinedButton(onClick = {
@@ -1954,7 +1955,7 @@ private fun ContextSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             val s = vm.remote.probeToolSupport(vm.prefs.model)
             note("Probe tool calling ${vm.prefs.model}: $s (di-cache).")
         }
-    }) { Text("Probe dukungan tool calling model ini") }
+    }) { Text(Lang.tr("Probe dukungan tool calling model ini")) }
     Text(
         "Preset hanya default; model lain tetap bisa dipilih dari " +
             "daftar /models di Pengaturan → Model & API. Dukungan tool " +
@@ -2062,10 +2063,10 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
             running = false; approvalId = ""
         }
     }
-    Text("Agent loop backend (terbatas)",
+    Text(Lang.tr("Agent loop backend (terbatas)"),
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
-    Text("Backend hanya menjalankan rencana tool terstruktur; key model " +
+    Text(Lang.tr("Backend hanya menjalankan rencana tool terstruktur; key model ") +
         "tetap di HP. Tool tulis selalu minta izin. Shell bebas, publish, " +
         "kirim pesan, belanja, dan hapus permanen dilarang.",
         style = MaterialTheme.typography.bodySmall)
@@ -2083,7 +2084,7 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
                     onFailure = { health = "Backend belum terhubung: ${it.message}" }
                 )
             }
-        }) { Text("Cek backend") }
+        }) { Text(Lang.tr("Cek backend")) }
         if (running) {
             Button(onClick = {
                 scope.launch {
@@ -2091,7 +2092,7 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
                     id.sukiapps.hermes.data.remote.AgentRunClient.cancel(baseUrl, t, runId)
                     note("Stop dikirim ke backend.")
                 }
-            }) { Text("Stop") }
+            }) { Text(Lang.tr("Stop")) }
         }
     }
     if (health.isNotBlank()) Text(health, style = MaterialTheme.typography.bodySmall)
@@ -2100,7 +2101,7 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
             Text(if (running) "Berjalan…" else "Jalankan cek aman")
         }
         OutlinedButton(enabled = !running, onClick = { start(true) }) {
-            Text("Draf + todo (izin)")
+            Text(Lang.tr("Draf + todo (izin)"))
         }
     }
     if (output.isNotBlank()) {
@@ -2112,7 +2113,7 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
     if (approvalId.isNotBlank()) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Izinkan aksi agent?") },
+            title = { Text(Lang.tr("Izinkan aksi agent?")) },
             text = { Text(approvalPreview) },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2123,7 +2124,7 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
                                 baseUrl, t, runId, approvalId, "deny")
                             approvalId = ""
                         }
-                    }) { Text("Tolak") }
+                    }) { Text(Lang.tr("Tolak")) }
                     TextButton(onClick = {
                         scope.launch {
                             val t = token.ifBlank { savedToken() }
@@ -2131,7 +2132,7 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
                                 baseUrl, t, runId, approvalId, "always")
                             approvalId = ""
                         }
-                    }) { Text("Selalu aksi ini") }
+                    }) { Text(Lang.tr("Selalu aksi ini")) }
                     Button(onClick = {
                         scope.launch {
                             val t = token.ifBlank { savedToken() }
@@ -2139,7 +2140,7 @@ private fun AgentLoopPanel(vm: AgentHubViewModel, note: (String) -> Unit) {
                                 baseUrl, t, runId, approvalId, "allow")
                             approvalId = ""
                         }
-                    }) { Text("Izinkan") }
+                    }) { Text(Lang.tr("Izinkan")) }
                 }
             }
         )
@@ -2166,7 +2167,7 @@ private fun TraceSection(note: (String) -> Unit) {
         f.writeText(json)
         exported = f.absolutePath
         note("Trace diekspor ke sandbox.")
-    }) { Text("Ekspor trace JSON") }
+    }) { Text(Lang.tr("Ekspor trace JSON")) }
     if (exported.isNotBlank()) Text(exported,
         style = MaterialTheme.typography.bodySmall)
 }
@@ -2180,7 +2181,7 @@ private fun SubagentSection(
     var tasksText by remember { mutableStateOf("") }
     var result by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
-    Text("Subagent executor read-only: maks 3 konkuren, budget token " +
+    Text(Lang.tr("Subagent executor read-only: maks 3 konkuren, budget token ") +
         "per agen, timeout. Satu tugas per baris (maks 12); tiap tugas " +
         "dijawab model provider kamu tanpa akses tulis.")
     Field(tasksText, { tasksText = it }, "Tugas read-only (satu per baris)", false, 4)
@@ -2213,7 +2214,7 @@ private fun SubagentSection(
                 style = MaterialTheme.typography.bodySmall)
         }
         OutlinedButton(onClick = { toChat("[Hasil subagent]\n$result", "Subagent") }) {
-            Text("Kirim ke chat") }
+            Text(Lang.tr("Kirim ke chat")) }
     }
 }
 
@@ -2222,16 +2223,16 @@ private fun LaunchingSection(note: (String) -> Unit) {
     Text("Hermes Compose ${LaunchInfo.VERSION_NAME} " +
         "(${LaunchInfo.VERSION_CODE}) — kesiapan launching",
         style = MaterialTheme.typography.titleMedium)
-    Text("Changelog", style = MaterialTheme.typography.titleSmall)
+    Text(Lang.tr("Changelog"), style = MaterialTheme.typography.titleSmall)
     LaunchInfo.CHANGELOG.forEach { Text("• $it",
         style = MaterialTheme.typography.bodySmall) }
-    Text("Privasi / Data safety (draf)", style = MaterialTheme.typography.titleSmall)
+    Text(Lang.tr("Privasi / Data safety (draf)"), style = MaterialTheme.typography.titleSmall)
     LaunchInfo.PRIVACY_DRAFT.forEach { Text("• $it",
         style = MaterialTheme.typography.bodySmall) }
-    Text("Checklist Play Store", style = MaterialTheme.typography.titleSmall)
+    Text(Lang.tr("Checklist Play Store"), style = MaterialTheme.typography.titleSmall)
     LaunchInfo.PLAY_CHECKLIST.forEach { Text("• $it",
         style = MaterialTheme.typography.bodySmall) }
-    Text("Signing: keystore resmi tetap di VM maintainer, tidak masuk " +
+    Text(Lang.tr("Signing: keystore resmi tetap di VM maintainer, tidak masuk ") +
         "app/CI. APK debug ini belum siap Play Store sebelum AAB " +
         "release ditandatangani dan checklist di atas tuntas.",
         style = MaterialTheme.typography.bodySmall)
@@ -2275,9 +2276,9 @@ private fun BridgeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                 id.sukiapps.hermes.data.bridge.BridgeNotifier.notifyIfNew(ctx, m)
             })
     }
-    Text("Jembatan Zoro via Termux", style = MaterialTheme.typography.titleMedium,
+    Text(Lang.tr("Jembatan Zoro via Termux"), style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary)
-    Text("Server kecil di Termux HP ini (127.0.0.1) menyimpan antrean pesan. " +
+    Text(Lang.tr("Server kecil di Termux HP ini (127.0.0.1) menyimpan antrean pesan. ") +
         "Status jujur: server jalan belum berarti tersambung ke Zoro — " +
         "gateway Tailscale/SSH harus terbukti dulu.",
         style = MaterialTheme.typography.bodySmall)
@@ -2305,9 +2306,9 @@ private fun BridgeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             note("Port & token tersimpan (token di KeyVault). Auto-respon real-time aktif; polling 15 menit hanya cadangan.")
             refresh()
         }
-    }) { Text("Simpan port + token") }
+    }) { Text(Lang.tr("Simpan port + token")) }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Button(onClick = { scope.launch { refresh() } }) { Text("Cek sehat") }
+        Button(onClick = { scope.launch { refresh() } }) { Text(Lang.tr("Cek sehat")) }
         OutlinedButton(onClick = {
             val p = port() ?: run { note("Port tidak valid."); return@OutlinedButton }
             scope.launch {
@@ -2318,7 +2319,7 @@ private fun BridgeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                     id.sukiapps.hermes.domain.bridge.Bridge.startCommand(p)))
                 else note("Ditolak; server tidak dinyalakan.")
             }
-        }) { Text("Nyalakan") }
+        }) { Text(Lang.tr("Nyalakan")) }
         OutlinedButton(onClick = {
             scope.launch {
                 val ok = vm.gate.request("Jembatan Zoro",
@@ -2327,7 +2328,7 @@ private fun BridgeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                     id.sukiapps.hermes.domain.bridge.Bridge.stopCommand()))
                 else note("Ditolak; server tidak dimatikan.")
             }
-        }) { Text("Matikan") }
+        }) { Text(Lang.tr("Matikan")) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Button(onClick = {
@@ -2335,13 +2336,13 @@ private fun BridgeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             serviceOn = true
             prefs.edit().putBoolean("realtime_service", true).apply()
             note("Auto-respon latar aktif: balasan masuk seketika walau aplikasi di latar.")
-        }) { Text("Auto-respon latar: NYALA") }
+        }) { Text(Lang.tr("Auto-respon latar: NYALA")) }
         OutlinedButton(onClick = {
             id.sukiapps.hermes.data.bridge.BridgeRealtimeService.stop(ctx)
             serviceOn = false
             prefs.edit().putBoolean("realtime_service", false).apply()
             note("Auto-respon latar mati. Real-time hanya saat layar ini terbuka; cadangan 15 menit tetap jalan.")
-        }) { Text("Matikan") }
+        }) { Text(Lang.tr("Matikan")) }
     }
     Field(message, { message = it }, "Pesan/tugas untuk Zoro", false, 3)
     Button(onClick = {
@@ -2357,10 +2358,10 @@ private fun BridgeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                 .onSuccess { message = ""; note("Pesan masuk antrean ($it)."); refresh() }
                 .onFailure { note("Kirim gagal: ${it.message}") }
         }
-    }) { Text("Kirim ke Zoro") }
+    }) { Text(Lang.tr("Kirim ke Zoro")) }
     OutlinedButton(onClick = { scope.launch { refresh() } }) {
-        Text("Muat ulang pesan & balasan") }
-    if (messages.isEmpty()) Text("Belum ada pesan. Nyalakan server lalu kirim pesan pertama.",
+        Text(Lang.tr("Muat ulang pesan & balasan")) }
+    if (messages.isEmpty()) Text(Lang.tr("Belum ada pesan. Nyalakan server lalu kirim pesan pertama."),
         style = MaterialTheme.typography.bodySmall)
     messages.asReversed().take(50).forEach { m ->
         Card(Modifier.fillMaxWidth()) {

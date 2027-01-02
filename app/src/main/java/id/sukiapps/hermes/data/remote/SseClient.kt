@@ -234,7 +234,16 @@ class SseClient @Inject constructor(
                     put("content", req.prompt)
                 }
             })
-            for (m in extraMessages) add(m)
+            // Anggaran konteks hemat Vivo: riwayat maks ±24k char,
+            // pesan terbaru diprioritaskan.
+            var budget = 24_000
+            val kept = ArrayDeque<kotlinx.serialization.json.JsonObject>()
+            for (m in extraMessages.asReversed()) {
+                val len = m.toString().length
+                if (len > budget && kept.isNotEmpty()) break
+                budget -= len; kept.addFirst(m)
+            }
+            for (m in kept) add(m)
         }
         return buildJsonObject {
             put("model", req.model)
@@ -243,7 +252,10 @@ class SseClient @Inject constructor(
             if (withTools) {
                 // ToolRegistry = sumber kebenaran definisi tools.
                 put("tools", buildJsonArray {
-                    for (spec in ToolRegistry.hermesDefault().specs) {
+                    for (spec in ToolRegistry
+                        .specsForPrompt(req.prompt,
+                            id.sukiapps.hermes.domain.Edition
+                                .isDeveloper)) {
                         add(buildJsonObject {
                             put("type", "function")
                             put("function", buildJsonObject {

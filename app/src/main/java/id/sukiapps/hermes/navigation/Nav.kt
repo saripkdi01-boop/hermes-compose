@@ -38,6 +38,9 @@ object Nav {
     const val AGENT_HUB = "agent_hub"
     // code78: Multiagent + Jaringan Hermes.
     const val MULTIAGENT = "multiagent"
+    // code87: Jaringan Agent (multi-account/agent/cron).
+    const val JARINGAN = "jaringan_agent"
+    const val CODE88 = "code88_mesh"
     const val ENGINE = "engine"
     // v7.5: Dukung Hermes — Traktir Kopi.
     const val SUPPORT = "support"

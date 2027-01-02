@@ -111,7 +111,9 @@ data class ChatUiState(
     val replyDraft: ReplyDraft? = null,
     val sendFailed: Boolean = false,
     val browseOfferUrl: String? = null,
-    // v7.4 steering: pesan sela menunggu pilihan + antrean.
+    // Code86: antrean/sela durable multi-job (status terlihat).
+    val promptJobs: List<id.sukiapps.hermes.domain.runtime.PromptJob> = emptyList(),
+    // Kompatibilitas tampilan lama: turunan job pertama, bukan sumber data.
     val steerPendingText: String? = null,
     val queuedText: String? = null,
     // Code80: run basi/terhenti ditandai jujur + tombol Ulangi.
@@ -132,7 +134,10 @@ class ChatViewModel @Inject constructor(
     private val gate: PermissionGate,
     private val execNotifier: ExecNotifier,
     private val reminders: id.sukiapps.hermes.data.local.ReminderRepository,
-    private val webFetch: id.sukiapps.hermes.data.connectors.WebFetchConnector
+    private val webFetch: id.sukiapps.hermes.data.connectors.WebFetchConnector,
+    private val artifactRepo: id.sukiapps.hermes.data.local.ArtifactRepository,
+    private val ideaRepo: id.sukiapps.hermes.data.local.IdeaRepository,
+    private val hermesRuntime: id.sukiapps.hermes.data.runtime.HermesRuntime
 ) : ViewModel() {
 
     // v14.10: throttle notifikasi eksekusi (timestamp terakhir per kategori).
@@ -151,9 +156,7 @@ class ChatViewModel @Inject constructor(
 
     private fun postDoneNotif(text: String) {
         if (!prefs.notifEnabled || !prefs.notifExec) return
-        val now = System.currentTimeMillis()
-        if (now - lastDoneNotifAt < 60_000L) return
-        lastDoneNotifAt = now
+        // Code87: selesai selalu muncul, pengguna bisa di aplikasi lain.
         execNotifier.notifyDone("Respons selesai", text)
     }
 
@@ -167,9 +170,7 @@ class ChatViewModel @Inject constructor(
 
     private fun postErrorNotif(message: String) {
         if (!prefs.notifEnabled || !prefs.notifExec) return
-        val now = System.currentTimeMillis()
-        if (now - lastErrorNotifAt < 30_000L) return
-        lastErrorNotifAt = now
+        // Code87: gagal/hambatan selalu muncul di notification bar.
         execNotifier.notifyError("Gagal eksekusi", message)
     }
 
@@ -186,6 +187,218 @@ class ChatViewModel @Inject constructor(
     val attachmentsFlow: StateFlow<List<AttachmentItem>> = _attachmentsFlow.asStateFlow()
 
     private var streamJob: Job? = null
+    // Code86 prompt queue durable.
+    private val promptQueueStore by lazy {
+        id.sukiapps.hermes.domain.runtime.PromptQueueStore(
+            java.io.File(appCtx.filesDir, "hermes-runtime/prompt-queue.json")
+        )
+    }
+    private val promptJobsLock = Any()
+    private var promptJobs: List<id.sukiapps.hermes.domain.runtime.PromptJob> = emptyList()
+    private var activePromptJobId: String? = null
+    private var nextPromptSeq = 1L
+    private fun refreshPromptJobsState() {
+        val convId = _state.value.convId
+        val visible = id.sukiapps.hermes.domain.runtime.PromptQueueCore
+            .ordered(promptJobs.filter { it.convId == convId })
+        _state.update {
+            it.copy(
+                promptJobs = visible,
+                steerPendingText = visible.firstOrNull { j ->
+                    j.status == id.sukiapps.hermes.domain.runtime.PromptJobStatus.STEERING
+                }?.text,
+                queuedText = visible.firstOrNull { j ->
+                    j.status == id.sukiapps.hermes.domain.runtime.PromptJobStatus.QUEUED
+                }?.text
+            )
+        }
+    }
+    private fun persistPromptJobs() {
+        synchronized(promptJobsLock) {
+            promptJobs = promptJobs.filter { !it.terminal }
+                .takeLast(id.sukiapps.hermes.domain.runtime.PromptQueueCore.MAX_JOBS)
+            runCatching { promptQueueStore.save(promptJobs) }
+        }
+        refreshPromptJobsState()
+    }
+    private fun loadPromptJobs() {
+        synchronized(promptJobsLock) {
+            promptJobs = runCatching { promptQueueStore.load() }.getOrDefault(emptyList())
+            nextPromptSeq = (promptJobs.maxOfOrNull { it.seq } ?: 0L) + 1L
+        }
+        persistPromptJobs()
+    }
+    private fun updatePromptJob(
+        jobId: String,
+        transform: (id.sukiapps.hermes.domain.runtime.PromptJob) ->
+            id.sukiapps.hermes.domain.runtime.PromptJob
+    ) {
+        synchronized(promptJobsLock) {
+            promptJobs = promptJobs.map { if (it.id == jobId) transform(it) else it }
+        }
+        persistPromptJobs()
+    }
+    private fun enqueuePrompt(
+        text: String,
+        kind: id.sukiapps.hermes.domain.runtime.PromptJobKind =
+            id.sukiapps.hermes.domain.runtime.PromptQueueCore.classify(text)
+    ): id.sukiapps.hermes.domain.runtime.PromptJob? {
+        val error = id.sukiapps.hermes.domain.runtime.PromptQueueCore.validate(text)
+        if (error != null) {
+            _state.update { it.copy(error = error) }
+            return null
+        }
+        val convId = _state.value.convId
+        synchronized(promptJobsLock) {
+            val active = promptJobs.count { !it.terminal }
+            if (active >= id.sukiapps.hermes.domain.runtime.PromptQueueCore.MAX_JOBS) {
+                _state.update { it.copy(error = "Antrean penuh (50 job). Batalkan job lama dulu.") }
+                return null
+            }
+            val seq = nextPromptSeq++
+            val job = id.sukiapps.hermes.domain.runtime.PromptJob(
+                id = java.util.UUID.randomUUID().toString(),
+                convId = convId,
+                text = text.trim(),
+                kind = kind,
+                priority = id.sukiapps.hermes.domain.runtime.PromptQueueCore.priorityFor(kind),
+                seq = seq,
+                status = id.sukiapps.hermes.domain.runtime.PromptQueueCore.statusFor(kind),
+                checkpoint = if (kind ==
+                    id.sukiapps.hermes.domain.runtime.PromptJobKind.CORRECTION
+                ) "Menunggu checkpoint aman setelah tugas aktif selesai." else ""
+            )
+            // Anti-dobel tap/retry persis sama dalam antrean aktif.
+            promptJobs.firstOrNull {
+                !it.terminal && it.convId == convId && it.text == job.text &&
+                    it.kind == job.kind
+            }?.let { return it }
+            promptJobs = promptJobs + job
+            persistPromptJobs()
+            return job
+        }
+    }
+    fun cancelPromptJob(jobId: String) {
+        if (jobId == activePromptJobId) { stopStream(); return }
+        updatePromptJob(jobId) {
+            it.copy(status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.CANCELLED)
+        }
+    }
+    fun prioritizePromptJob(jobId: String) {
+        updatePromptJob(jobId) {
+            it.copy(
+                kind = id.sukiapps.hermes.domain.runtime.PromptJobKind.PRIORITY,
+                priority = 60,
+                status = if (it.status ==
+                    id.sukiapps.hermes.domain.runtime.PromptJobStatus.PAUSED
+                ) id.sukiapps.hermes.domain.runtime.PromptJobStatus.QUEUED else it.status
+            )
+        }
+    }
+    fun checkpointPromptJob(jobId: String) {
+        updatePromptJob(jobId) {
+            it.copy(
+                kind = id.sukiapps.hermes.domain.runtime.PromptJobKind.CORRECTION,
+                priority = 80,
+                status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.STEERING,
+                checkpoint = "Menunggu checkpoint aman setelah tugas aktif selesai."
+            )
+        }
+        dispatchNextPromptJob()
+    }
+    fun movePromptJob(jobId: String, delta: Int) {
+        synchronized(promptJobsLock) {
+            val convId = _state.value.convId
+            val ordered = id.sukiapps.hermes.domain.runtime.PromptQueueCore
+                .ordered(promptJobs.filter {
+                    it.convId == convId && it.id != activePromptJobId &&
+                        it.status != id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING
+                }).toMutableList()
+            val idx = ordered.indexOfFirst { it.id == jobId }
+            val target = idx + delta
+            if (idx < 0 || target !in ordered.indices) return
+            val a = ordered[idx]; val b = ordered[target]
+            // Tukar seq + samakan prioritas agar urutan pilihan user menang.
+            val priority = maxOf(a.priority, b.priority)
+            promptJobs = promptJobs.map {
+                when (it.id) {
+                    a.id -> it.copy(seq = b.seq, priority = priority)
+                    b.id -> it.copy(seq = a.seq, priority = priority)
+                    else -> it
+                }
+            }
+        }
+        persistPromptJobs()
+    }
+    fun resumePromptJob(jobId: String) {
+        updatePromptJob(jobId) {
+            if (it.status == id.sukiapps.hermes.domain.runtime.PromptJobStatus.PAUSED) {
+                it.copy(status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.QUEUED)
+            } else it
+        }
+        dispatchNextPromptJob()
+    }
+    fun dispatchNextPromptJob() {
+        if (_state.value.isStreaming || streamJob?.isActive == true) return
+        val convId = _state.value.convId
+        if (convId <= 0) return
+        val next = id.sukiapps.hermes.domain.runtime.PromptQueueCore
+            .nextRunnable(promptJobs, convId) ?: return
+        if (next.status ==
+            id.sukiapps.hermes.domain.runtime.PromptJobStatus.STEERING
+        ) {
+            val corrections = id.sukiapps.hermes.domain.runtime.PromptQueueCore
+                .ordered(promptJobs.filter {
+                    it.convId == convId && it.status ==
+                        id.sukiapps.hermes.domain.runtime.PromptJobStatus.STEERING
+                })
+            val evidence = _state.value.toolEvents
+                .filter { it.name != "synthesis" }.map { it.name to it.ok }
+            val merged = id.sukiapps.hermes.domain.runtime.SteeringCore.mergePrompt(
+                lastPrompt.ifBlank { "Tugas sebelumnya" },
+                corrections.joinToString("\n") { it.text },
+                evidence
+            )
+            val running = next.copy(
+                status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING,
+                attempts = next.attempts + 1,
+                checkpoint = "Koreksi diterapkan di checkpoint aman."
+            )
+            synchronized(promptJobsLock) {
+                promptJobs = promptJobs.mapNotNull {
+                    when {
+                        it.id == next.id -> running
+                        corrections.any { c -> c.id == it.id } -> null
+                        else -> it
+                    }
+                }
+            }
+            activePromptJobId = next.id
+            persistPromptJobs()
+            viewModelScope.launch {
+                corrections.forEach {
+                    repo.addMessage(convId, "user", "[Sela] ${it.text}", null)
+                }
+                streamReply(convId, merged, emptyList())
+            }
+            return
+        }
+        val running = next.copy(
+            status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING,
+            attempts = next.attempts + 1
+        )
+        synchronized(promptJobsLock) {
+            promptJobs = promptJobs.map { if (it.id == next.id) running else it }
+        }
+        activePromptJobId = next.id
+        persistPromptJobs()
+        viewModelScope.launch {
+            // Job pulih yang sudah pernah jalan: prompt sudah ada di DB,
+            // lanjut stream tanpa menambah pesan user dobel.
+            if (next.attempts > 0) streamReply(convId, next.text, emptyList())
+            else sendInternal(next.text, emptyList())
+        }
+    }
     // Code80 watchdog run: heartbeat token/tool event + persisten.
     private var watchdogJob: Job? = null
     @Volatile private var lastRunActivityAt = 0L
@@ -245,7 +458,9 @@ class ChatViewModel @Inject constructor(
             _state.update { it.copy(staleRunNotice = notice, sendFailed = true) }
         }
         runPrefs.edit().clear().apply()
+        loadPromptJobs()
         openConversation(prefs.currentConvId)
+        refreshPromptJobsState()
         // Izin diputuskan -> status kapsul maju dari "Menunggu izin"
         // ke menjalankan, tidak membeku (bug screenshot 09.02).
         viewModelScope.launch {
@@ -253,9 +468,23 @@ class ChatViewModel @Inject constructor(
             gate.pending.collect { req ->
                 if (req != null) {
                     hadPending = true
+                    activePromptJobId?.let { jobId ->
+                        updatePromptJob(jobId) {
+                            it.copy(status = id.sukiapps.hermes.domain.runtime
+                                .PromptJobStatus.WAITING_APPROVAL)
+                        }
+                    }
                     markRunActivity(_state.value.convId)
                 } else if (hadPending) {
                     hadPending = false
+                    activePromptJobId?.let { jobId ->
+                        updatePromptJob(jobId) {
+                            if (it.status == id.sukiapps.hermes.domain.runtime
+                                    .PromptJobStatus.WAITING_APPROVAL
+                            ) it.copy(status = id.sukiapps.hermes.domain.runtime
+                                .PromptJobStatus.RUNNING) else it
+                        }
+                    }
                     markRunActivity(_state.value.convId)
                     if (_state.value.isStreaming) {
                         _state.update { s ->
@@ -286,9 +515,11 @@ class ChatViewModel @Inject constructor(
                 ChatUiState(model = prefs.model, persona = prefs.persona, toolSupport = prefs.toolSupport(prefs.model))
             }
             prefs.currentConvId = -1L
+            refreshPromptJobsState()
             return
         }
         prefs.currentConvId = convId
+        refreshPromptJobsState()
         collectJob = viewModelScope.launch {
             repo.messages(convId).collect { list ->
                 val conv = repo.conversation(convId)
@@ -365,6 +596,8 @@ class ChatViewModel @Inject constructor(
                 AttachmentItem.Kind.FILE ->
                     AttachmentItem(uri, info.name, info.size, info.mime, kind)
             }
+            // Code89: lampiran chat langsung terindeks Artefak/Media.
+            artifactRepo.indexChatFile(appCtx, uri, info.name, info.mime)
             withContext(Dispatchers.Main) {
                 attachments.add(item)
                 _attachmentsFlow.value = attachments.toList()
@@ -400,10 +633,118 @@ class ChatViewModel @Inject constructor(
             )
         }.getOrDefault(text.trim())
         if (prompt.isEmpty() && attachments.isEmpty()) return
+        // Code89: ide dari composer sinkron ke daftar Ide (backend sama).
+        val ideaText = listOf("ide:", "catat ide:", "simpan ide:",
+            "tambah ide:", "catat ide ", "simpan ide ")
+            .firstOrNull { prompt.lowercase().startsWith(it) }
+            ?.let { prompt.substring(it.length).trim() }
+        if (!ideaText.isNullOrBlank()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val title = ideaText.lineSequence().first()
+                    .take(120)
+                ideaRepo.addIdea(title, ideaText, source = "chat")
+            }
+        }
         dismissStaleNotice()
+        // Code89 item 26: Python inline composer sebagai motor.
+        // "/py <kode>" atau "python: <kode>" -> CPython tertanam
+        // sesi persisten, gateway berizin (PermissionGate), output
+        // nyata ke chat, riwayat tahan restart, output besar jadi
+        // artefak+ringkasan (HermesRuntime). Bahasa lain tetap lewat
+        // tool gateway yang sama: JS/SQL/Rust antrean/Go layanan.
+        val pyCode = when {
+            prompt.startsWith("/py ") -> prompt.removePrefix("/py ").trim()
+            prompt.lowercase().startsWith("python:") ->
+                prompt.substring(7).trim()
+            else -> null
+        }
+        if (!pyCode.isNullOrBlank()) {
+            viewModelScope.launch {
+                val level = when (id.sukiapps.hermes.domain.runtime
+                    .PythonRisk.level(pyCode)) {
+                    "HIGH" -> id.sukiapps.hermes.data.audit.DangerLevel.HIGH
+                    "MEDIUM" -> id.sukiapps.hermes.data.audit.DangerLevel.MEDIUM
+                    else -> id.sukiapps.hermes.data.audit.DangerLevel.LOW
+                }
+                val ok = gate.request("Python inline composer",
+                    "Jalankan Python tertanam (sesi persisten):\n" +
+                        pyCode.take(4000), level)
+                val convId = _state.value.convId
+                val result = if (!ok)
+                    "Ditolak: Python inline tidak dijalankan."
+                else {
+                    val parts = pyCode.split("<<<", limit = 2)
+                    val (out, success) = hermesRuntime.pythonRun(
+                        parts[0].trim(), maxSeconds = 30, session = true,
+                        stdinText = parts.getOrNull(1)?.trim().orEmpty())
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val f = java.io.File(appCtx.filesDir,
+                                "hermes-runtime/python-inline-history.jsonl")
+                            f.parentFile?.mkdirs()
+                            f.appendText(org.json.JSONObject()
+                                .put("at", System.currentTimeMillis())
+                                .put("code", pyCode.take(4000))
+                                .put("ok", success)
+                                .put("output", out.take(4000))
+                                .toString() + "\n")
+                        }
+                        artifactRepo.scanUnindexed(appCtx)
+                    }
+                    "🐍 Python inline ${if (success) "✓" else "✗"}\n$out"
+                }
+                _state.update { it.copy(messages = it.messages +
+                    UiMessage(id = -System.currentTimeMillis(),
+                        timestamp = System.currentTimeMillis(),
+                        role = "assistant", content = result)) }
+                if (convId > 0) repo.addMessage(convId, "assistant", result, null)
+            }
+            return
+        }
         if (_state.value.isStreaming) {
-            // Steering: jangan tolak diam-diam; tawarkan sela/antre/batal.
-            _state.update { it.copy(steerPendingText = prompt) }
+            // Code86: filter otomatis. STOP eksplisit menghentikan tugas;
+            // koreksi menunggu checkpoint; sisanya antre multi-job durable.
+            val kind = id.sukiapps.hermes.domain.runtime.PromptQueueCore.classify(prompt)
+            if (kind == id.sukiapps.hermes.domain.runtime.PromptJobKind.STOP) {
+                stopStream()
+                _state.update {
+                    it.copy(error = "Tugas dihentikan. Antrean tetap tersimpan dan tidak jalan otomatis.")
+                }
+                return
+            }
+            enqueuePrompt(prompt, kind)
+            // Code87: ack sela instan langsung di chat, proses berat
+            // tetap jalan dan bisa disela berulang.
+            val ack = id.sukiapps.hermes.domain.runtime.PromptQueueCore
+                .steerAck(kind, _state.value.promptJobs.count { !it.terminal })
+            _state.update {
+                it.copy(messages = it.messages + UiMessage(
+                    id = -System.currentTimeMillis(),
+                    timestamp = System.currentTimeMillis(),
+                    role = "assistant", content = ack
+                ))
+            }
+            val ackConv = _state.value.convId
+            if (ackConv > 0) viewModelScope.launch {
+                repo.addMessage(ackConv, "assistant", ack, null)
+            }
+            if (attachments.isNotEmpty()) {
+                _state.update {
+                    it.copy(error = "Teks masuk antrean; lampiran belum ikut antre dan tetap di composer.")
+                }
+            }
+            return
+        }
+        // FIFO adil: bila antrean lama menunggu, prompt baru tidak menyalip.
+        if (promptJobs.any {
+                it.convId == _state.value.convId && it.status in setOf(
+                    id.sukiapps.hermes.domain.runtime.PromptJobStatus.QUEUED,
+                    id.sukiapps.hermes.domain.runtime.PromptJobStatus.STEERING
+                )
+            } && attachments.isEmpty()
+        ) {
+            enqueuePrompt(prompt)
+            dispatchNextPromptJob()
             return
         }
         if (!sendInFlight.compareAndSet(false, true)) return
@@ -414,6 +755,21 @@ class ChatViewModel @Inject constructor(
         }
         val atts = attachments.toList()
         clearAttachments()
+        // Code87: pekerjaan berat tidak diam; progres live di chat.
+        if (id.sukiapps.hermes.domain.runtime.PromptQueueCore
+                .workload(prompt) ==
+            id.sukiapps.hermes.domain.runtime.Workload.HEAVY
+        ) {
+            val ack = id.sukiapps.hermes.domain.runtime.PromptQueueCore
+                .heavyStartAck(prompt)
+            _state.update {
+                it.copy(messages = it.messages + UiMessage(
+                    id = -System.currentTimeMillis(),
+                    timestamp = System.currentTimeMillis(),
+                    role = "assistant", content = ack
+                ))
+            }
+        }
         viewModelScope.launch {
             try {
                 sendInternal(prompt, atts)
@@ -475,54 +831,54 @@ class ChatViewModel @Inject constructor(
         generation.invalidate()
         streamJob?.cancel()
         streamJob = null
+        activePromptJobId?.let { jobId ->
+            updatePromptJob(jobId) {
+                if (it.terminal) it else it.copy(
+                    status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.CANCELLED,
+                    checkpoint = "Dihentikan eksplisit oleh user."
+                )
+            }
+        }
+        activePromptJobId = null
         if (_state.value.isStreaming) {
             _state.update { it.copy(isStreaming = false) }
         }
+        refreshPromptJobsState()
     }
 
-    /** Sela sekarang: batalkan tahap aman, gabungkan koreksi ke tugas sama. */
+    /** Kompatibilitas: sela = checkpoint aman, bukan bunuh proses. */
     fun steerInterrupt() {
-        val correction = _state.value.steerPendingText ?: return
-        val convId = _state.value.convId
-        val evidence = _state.value.toolEvents
-            .filter { it.name != "synthesis" }
-            .map { it.name to it.ok }
-        generation.invalidate()
-        streamJob?.cancel(); streamJob = null
-        _state.update {
-            it.copy(
-                steerPendingText = null, isStreaming = false,
-                toolEvents = it.toolEvents + ToolEventUi(
-                    name = "steer", phase = "RUNNING", ok = false,
-                    durationMs = 0,
-                    summary = "Disela — menggabungkan koreksi ke tugas yang sama…",
-                    label = "Disela"
+        _state.value.promptJobs.firstOrNull {
+            it.status != id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING
+        }?.let { checkpointPromptJob(it.id) }
+    }
+    fun steerQueue() {
+        _state.value.promptJobs.firstOrNull {
+            it.status == id.sukiapps.hermes.domain.runtime.PromptJobStatus.STEERING
+        }?.let { job ->
+            updatePromptJob(job.id) {
+                it.copy(
+                    kind = id.sukiapps.hermes.domain.runtime.PromptJobKind.NORMAL,
+                    priority = 0,
+                    status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.QUEUED,
+                    checkpoint = ""
                 )
-            )
-        }
-        val merged = id.sukiapps.hermes.domain.runtime.SteeringCore
-            .mergePrompt(lastPrompt, correction, evidence)
-        viewModelScope.launch {
-            if (convId > 0) {
-                repo.addMessage(convId, "user", "[Sela] $correction", null)
-                streamReply(convId, merged, emptyList())
             }
         }
     }
-
-    fun steerQueue() {
-        val text = _state.value.steerPendingText ?: return
-        _state.update { it.copy(steerPendingText = null, queuedText = text) }
-    }
-
     fun steerCancelTask() {
-        _state.update { it.copy(steerPendingText = null, queuedText = null) }
+        val convId = _state.value.convId
+        synchronized(promptJobsLock) {
+            promptJobs = promptJobs.map {
+                if (it.convId == convId && !it.terminal) it.copy(
+                    status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.CANCELLED
+                ) else it
+            }
+        }
+        persistPromptJobs()
         stopStream()
     }
-
-    fun steerDismiss() {
-        _state.update { it.copy(steerPendingText = null) }
-    }
+    fun steerDismiss() { /* Antrean durable tidak hilang karena dialog ditutup. */ }
 
     // ---------- v9.4: Tanya Upin ----------
 
@@ -664,8 +1020,12 @@ class ChatViewModel @Inject constructor(
             id.sukiapps.hermes.domain.chat.MessageActionsCore
                 .replyPrompt(reply.senderName, reply.excerpt, fullPrompt)
         withContext(Dispatchers.IO) {
+            // Code89 item 31: UI hanya chip lampiran; isi file dibaca
+            // agen di belakang (promptWithReply ke model), tidak
+            // diekstrak jadi teks panjang di chat/tersimpan.
             repo.addMessage(
-                convId, "user", promptWithReply, attSummary,
+                convId, "user",
+                prompt.ifBlank { "Lampiran" }, attSummary,
                 replyToId = reply?.messageId,
                 replyToExcerpt = reply?.excerpt
             )
@@ -747,7 +1107,31 @@ class ChatViewModel @Inject constructor(
     ) {
         val model = prefs.model.ifBlank {
             _state.update { it.copy(error = "Pilih model dulu di Pengaturan.") }
+            activePromptJobId?.let { jobId ->
+                updatePromptJob(jobId) {
+                    it.copy(status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.PAUSED,
+                        checkpoint = "Model belum dipilih.")
+                }
+            }
+            activePromptJobId = null
             return
+        }
+        if (activePromptJobId == null) {
+            val seq = synchronized(promptJobsLock) { nextPromptSeq++ }
+            val job = id.sukiapps.hermes.domain.runtime.PromptJob(
+                id = java.util.UUID.randomUUID().toString(),
+                convId = convId, text = prompt, seq = seq,
+                status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING,
+                attempts = 1
+            )
+            synchronized(promptJobsLock) { promptJobs = promptJobs + job }
+            activePromptJobId = job.id
+            persistPromptJobs()
+        } else {
+            updatePromptJob(activePromptJobId!!) {
+                it.copy(convId = convId,
+                    status = id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING)
+            }
         }
         // Upgrade 30 Des 2026 — framework konteks panjang:
         // ambil SELURUH riwayat dari DB (asli tidak pernah dihapus),
@@ -769,7 +1153,7 @@ class ChatViewModel @Inject constructor(
         val soulPrompt = getSoulPrompt(convId, prompt)
         val personaText = prefs.persona.ifBlank { "Kamu adalah asisten AI yang membantu." }
         // v9.5: model wajib tahu fitur aplikasi yang menjalankannya.
-        val capsBlock = id.sukiapps.hermes.domain.AppCapabilities.promptBlock()
+        val capsBlock = id.sukiapps.hermes.domain.AppCapabilities.promptBlock(id.sukiapps.hermes.domain.VersionRegistry.read(appCtx).display)
         val basePrompt = if (soulPrompt.isBlank()) personaText
         else "$soulPrompt\n\n$personaText"
         // Putaran 2: proyek aktif + memory v2 + konteks tertunda
@@ -910,6 +1294,7 @@ class ChatViewModel @Inject constructor(
         lastPrompt = prompt
         val myGeneration = generation.next()
         activeGeneration = myGeneration
+        var completedNormally = false
         streamJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 flow
@@ -950,6 +1335,7 @@ class ChatViewModel @Inject constructor(
                             _state.update { it.copy(streamingText = cur) }
                         }
                     }
+                completedNormally = generation.isCurrent(myGeneration)
             } finally {
                 // Jalan juga saat dibatalkan (tombol stop): simpan teks parsial.
                 withContext(NonCancellable) {
@@ -961,18 +1347,41 @@ class ChatViewModel @Inject constructor(
                     postDoneNotif("${finalText.length} karakter")
                     clearRunHeartbeat()
                     withContext(Dispatchers.Main) {
-                        val queued = _state.value.queuedText
-                        _state.update {
-                            it.copy(
-                                isStreaming = false, streamingText = "",
-                                queuedText = null
-                            )
+                        val finishedJobId = activePromptJobId
+                        val failed = _state.value.error != null
+                        if (finishedJobId != null) {
+                            updatePromptJob(finishedJobId) {
+                                when {
+                                    it.terminal -> it
+                                    !completedNormally -> it.copy(
+                                        status = id.sukiapps.hermes.domain.runtime
+                                            .PromptJobStatus.CANCELLED,
+                                        checkpoint = "Dibatalkan sebelum checkpoint selesai."
+                                    )
+                                    failed -> it.copy(
+                                        status = id.sukiapps.hermes.domain.runtime
+                                            .PromptJobStatus.FAILED,
+                                        checkpoint = _state.value.error.orEmpty()
+                                    )
+                                    else -> it.copy(
+                                        status = id.sukiapps.hermes.domain.runtime
+                                            .PromptJobStatus.COMPLETED,
+                                        checkpoint = "Selesai di checkpoint aman."
+                                    )
+                                }
+                            }
                         }
+                        if (activePromptJobId == finishedJobId) activePromptJobId = null
+                        streamJob = null
+                        _state.update {
+                            it.copy(isStreaming = false, streamingText = "")
+                        }
+                        refreshPromptJobsState()
                         updateTokenEstimate()
-                        if (!queued.isNullOrBlank() &&
-                            generation.isCurrent(myGeneration)
-                        ) {
-                            send(queued)
+                        // Hanya selesai normal yang memajukan antrean.
+                        // Stop/cancel tidak menyalakan job berikutnya diam-diam.
+                        if (completedNormally && generation.isCurrent(myGeneration)) {
+                            dispatchNextPromptJob()
                         }
                     }
                 }

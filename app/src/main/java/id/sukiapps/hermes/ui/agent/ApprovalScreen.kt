@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.agent
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -189,10 +190,10 @@ private fun PendingActionCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Button(onClick = onAllow, modifier = Modifier.weight(1f)) {
-                    Text("Izin")
+                    Text(Lang.tr("Izin"))
                 }
                 OutlinedButton(onClick = onDeny, modifier = Modifier.weight(1f)) {
-                    Text("Tolak")
+                    Text(Lang.tr("Tolak"))
                 }
             }
         }
@@ -214,8 +215,8 @@ private fun TrustRow(
             style = MaterialTheme.typography.bodyMedium
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = onTrust) { Text("Izin 1 jam") }
-            TextButton(onClick = onRevoke) { Text("Cabut") }
+            TextButton(onClick = onTrust) { Text(Lang.tr("Izin 1 jam")) }
+            TextButton(onClick = onRevoke) { Text(Lang.tr("Cabut")) }
         }
     }
 }

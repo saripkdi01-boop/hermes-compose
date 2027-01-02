@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.Manifest
 import android.app.Activity
@@ -51,6 +52,8 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -370,7 +373,7 @@ fun ChatScreen(
             val chatViewportHeight = maxHeight
             LazyColumn(
                 state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp, top = 8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp, top = 8.dp, start = 4.dp, end = 4.dp),
                 // Code82: anchor atas; sedikit pesan mulai wajar dari
                 // atas, riwayat panjang di-scroll ke bawah oleh
                 // auto-scroll. Anchor bawah code80 memindah void ke atas.
@@ -496,10 +499,10 @@ fun ChatScreen(
                                 )
                                 androidx.compose.material3.TextButton(
                                     onClick = { chatVm.retry() }
-                                ) { Text("Ulangi", maxLines = 1, softWrap = false) }
+                                ) { Text(Lang.tr("Ulangi"), maxLines = 1, softWrap = false) }
                                 androidx.compose.material3.TextButton(
                                     onClick = { chatVm.dismissStaleNotice() }
-                                ) { Text("Tutup", maxLines = 1, softWrap = false) }
+                                ) { Text(Lang.tr("Tutup"), maxLines = 1, softWrap = false) }
                             }
                         }
                     }
@@ -542,11 +545,11 @@ fun ChatScreen(
                                     androidx.compose.material3.OutlinedButton(
                                         onClick = { chatVm.resolveApproval(false) },
                                         modifier = Modifier.weight(1f).height(48.dp)
-                                    ) { Text("Tolak", maxLines = 1, softWrap = false) }
+                                    ) { Text(Lang.tr("Tolak"), maxLines = 1, softWrap = false) }
                                     androidx.compose.material3.Button(
                                         onClick = { chatVm.resolveApproval(true) },
                                         modifier = Modifier.weight(1f).height(48.dp)
-                                    ) { Text("Setujui", maxLines = 1, softWrap = false) }
+                                    ) { Text(Lang.tr("Setujui"), maxLines = 1, softWrap = false) }
                                 }
                             }
                         }
@@ -629,9 +632,9 @@ fun ChatScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Filled.KeyboardArrowDown,
-                            contentDescription = "Lompat ke pesan terbaru",
+                            contentDescription = Lang.tr("Lompat ke pesan terbaru"),
                             modifier = Modifier.size(HermesIcons.glyph))
-                        Text("Terbaru", style = MaterialTheme.typography.labelMedium)
+                        Text(Lang.tr("Terbaru"), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -656,12 +659,14 @@ fun ChatScreen(
                             ) {
                                 Text(
                                     text = (when (a.kind) {
-                                        AttachmentItem.Kind.IMAGE -> "Foto · "
-                                        AttachmentItem.Kind.VIDEO -> "Video · "
-                                        AttachmentItem.Kind.AUDIO -> "Audio · "
-                                        AttachmentItem.Kind.TEXT -> "Teks · "
-                                        AttachmentItem.Kind.FILE -> "File · "
-                                    }) + a.name.take(20) +
+                                        AttachmentItem.Kind.IMAGE -> "🖼 "
+                                        AttachmentItem.Kind.VIDEO -> "🎬 "
+                                        AttachmentItem.Kind.AUDIO -> "🎵 "
+                                        AttachmentItem.Kind.TEXT -> "📄 "
+                                        AttachmentItem.Kind.FILE -> "📦 "
+                                    }) + a.name.take(24) + " · " +
+                                        id.sukiapps.hermes.util.FileUtil
+                                            .formatSize(a.size) +
                                         // code81: peringatan ukuran dari mesin composer.
                                         when (id.sukiapps.hermes.domain.chat.ComposerEngine
                                             .attachmentWarning(a.size, a.kind.name)) {
@@ -681,7 +686,7 @@ fun ChatScreen(
                                 ) {
                                     Icon(
                                         Icons.Filled.Close,
-                                        contentDescription = "Hapus lampiran",
+                                        contentDescription = Lang.tr("Hapus lampiran"),
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -744,7 +749,7 @@ fun ChatScreen(
     forwardMsg?.let { fm ->
         AlertDialog(
             onDismissRequest = { forwardMsg = null },
-            title = { Text("Teruskan ke…") },
+            title = { Text(Lang.tr("Teruskan ke…")) },
             text = {
                 Column(
                     Modifier.heightIn(max = 360.dp)
@@ -757,7 +762,7 @@ fun ChatScreen(
                             ctx, "Diteruskan ke percakapan baru.",
                             Toast.LENGTH_SHORT
                         ).show()
-                    }) { Text("＋ Percakapan baru") }
+                    }) { Text(Lang.tr("＋ Percakapan baru")) }
                     conversations.forEach { conv ->
                         TextButton(onClick = {
                             chatVm.forwardMessage(fm, conv.id)
@@ -780,60 +785,108 @@ fun ChatScreen(
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { forwardMsg = null }) {
-                    Text("Batal")
+                    Text(Lang.tr("Batal"))
                 }
             }
         )
     }
 
-    // Dialog steering: sela/antre/batal saat generasi berjalan.
-    state.steerPendingText?.let { steerText ->
-        AlertDialog(
-            onDismissRequest = { chatVm.steerDismiss() },
-            title = { Text("Pesan sela") },
-            text = {
+    // Code86/88: panel antrean kartu opaque terlipat, layout sendiri,
+    // tidak overlay/menimpa bubble chat.
+    if (state.promptJobs.isNotEmpty()) {
+        var queueExpanded by remember { mutableStateOf(false) }
+        Card(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 3.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            )
+        ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text(
-                    "\"$steerText\"\n\nHermes sedang bekerja. " +
-                        "Sela sekarang menggabungkan koreksi ke tugas yang " +
-                        "sama tanpa mengulang hasil tool yang sudah selesai. " +
-                        "Izin sensitif yang menunggu tetap keputusanmu."
+                    "⏳ ${state.promptJobs.size} antrean · " +
+                        state.promptJobs.first().status.name.lowercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
-            },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { chatVm.steerInterrupt() }) {
-                        Text("Sela sekarang")
-                    }
-                    TextButton(onClick = { chatVm.steerQueue() }) {
-                        Text("Antrekan")
-                    }
+                TextButton(onClick = { queueExpanded = !queueExpanded }) {
+                    Text(if (queueExpanded) "Lipat" else "Lihat")
                 }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { chatVm.steerCancelTask() }) {
-                        Text("Batalkan tugas")
+            }
+            if (queueExpanded) {
+            state.promptJobs.take(8).forEach { job ->
+                val label = when (job.status) {
+                    id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING -> "Berjalan"
+                    id.sukiapps.hermes.domain.runtime.PromptJobStatus.STEERING ->
+                        "Koreksi menunggu checkpoint"
+                    id.sukiapps.hermes.domain.runtime.PromptJobStatus.WAITING_APPROVAL ->
+                        "Menunggu izin"
+                    id.sukiapps.hermes.domain.runtime.PromptJobStatus.PAUSED ->
+                        "Jeda / pulih"
+                    else -> "Antre"
+                }
+                Text(
+                    "$label • ${job.kind.name} • ${job.text.take(90)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 2
+                )
+                if (job.checkpoint.isNotBlank()) {
+                    Text(
+                        job.checkpoint,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    if (job.status !=
+                        id.sukiapps.hermes.domain.runtime.PromptJobStatus.RUNNING &&
+                        job.status !=
+                        id.sukiapps.hermes.domain.runtime.PromptJobStatus.WAITING_APPROVAL
+                    ) {
+                        TextButton(onClick = { chatVm.checkpointPromptJob(job.id) }) {
+                            Text(Lang.tr("Checkpoint"))
+                        }
+                        TextButton(onClick = { chatVm.prioritizePromptJob(job.id) }) {
+                            Text(Lang.tr("Prioritas"))
+                        }
+                        TextButton(onClick = { chatVm.movePromptJob(job.id, -1) }) {
+                            Text(Lang.tr("Naik"))
+                        }
+                        TextButton(onClick = { chatVm.movePromptJob(job.id, 1) }) {
+                            Text(Lang.tr("Turun"))
+                        }
+                        if (!state.isStreaming) {
+                            TextButton(onClick = { chatVm.resumePromptJob(job.id) }) {
+                                Text(Lang.tr("Jalankan"))
+                            }
+                        }
                     }
-                    TextButton(onClick = { chatVm.steerDismiss() }) {
-                        Text("Batal")
+                    TextButton(onClick = { chatVm.cancelPromptJob(job.id) }) {
+                        Text(Lang.tr("Batal"))
                     }
                 }
             }
-        )
-    }
-    state.queuedText?.let { queued ->
-        Text(
-            "Pesan antre — dijawab setelah tugas berjalan selesai: \"$queued\"",
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-        )
+            if (state.promptJobs.size > 8) {
+                Text(
+                    "+${state.promptJobs.size - 8} job lain tersimpan di antrean.",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            }
+        }
+        }
     }
 
     // Dialog edit pesan.
     editingMsg?.let { m ->
         AlertDialog(
             onDismissRequest = { editingMsg = null },
-            title = { Text("Edit pesan") },
+            title = { Text(Lang.tr("Edit pesan")) },
             text = {
                 TextField(
                     value = editText,
@@ -846,10 +899,10 @@ fun ChatScreen(
                 TextButton(onClick = {
                     chatVm.editAndResend(m.id, editText)
                     editingMsg = null
-                }) { Text("Kirim ulang") }
+                }) { Text(Lang.tr("Kirim ulang")) }
             },
             dismissButton = {
-                TextButton(onClick = { editingMsg = null }) { Text("Batal") }
+                TextButton(onClick = { editingMsg = null }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -858,7 +911,7 @@ fun ChatScreen(
     remindCandidates?.let { c ->
         AlertDialog(
             onDismissRequest = { remindCandidates = null },
-            title = { Text("Pilih waktu pengingat") },
+            title = { Text(Lang.tr("Pilih waktu pengingat")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     c.options.forEach { p ->
@@ -889,7 +942,7 @@ fun ChatScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { remindCandidates = null }) { Text("Batal") }
+                TextButton(onClick = { remindCandidates = null }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -898,13 +951,13 @@ fun ChatScreen(
     if (showWebInput) {
         AlertDialog(
             onDismissRequest = { showWebInput = false },
-            title = { Text("Ambil dari web") },
+            title = { Text(Lang.tr("Ambil dari web")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextField(
                         value = webVm.urlText,
                         onValueChange = webVm::setUrl,
-                        label = { Text("URL (http/https)") },
+                        label = { Text(Lang.tr("URL (http/https)")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -959,10 +1012,10 @@ fun ChatScreen(
                         webVm.fetch()
                     },
                     enabled = !webVm.loading
-                ) { Text("Ambil") }
+                ) { Text(Lang.tr("Ambil")) }
             },
             dismissButton = {
-                TextButton(onClick = { showWebInput = false }) { Text("Batal") }
+                TextButton(onClick = { showWebInput = false }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -972,7 +1025,7 @@ fun ChatScreen(
     if (browseOffer != null) {
         AlertDialog(
             onDismissRequest = { chatVm.dismissBrowseOffer() },
-            title = { Text("Cek halaman?") },
+            title = { Text(Lang.tr("Cek halaman?")) },
             text = {
                 Text(
                     "Kamu menulis \"cek halaman\". Ambil ringkasan dari:\n$browseOffer",
@@ -981,12 +1034,12 @@ fun ChatScreen(
             },
             confirmButton = {
                 TextButton(onClick = { chatVm.confirmBrowseOffer() }) {
-                    Text("Ambil ringkasan")
+                    Text(Lang.tr("Ambil ringkasan"))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { chatVm.dismissBrowseOffer() }) {
-                    Text("Nanti saja")
+                    Text(Lang.tr("Nanti saja"))
                 }
             }
         )
@@ -1002,7 +1055,7 @@ fun ChatScreen(
             onDismissRequest = { webVm.reset() },
             title = {
                 Column {
-                    Text("Hasil ambil web")
+                    Text(Lang.tr("Hasil ambil web"))
                     webVm.sourceNote?.let { note ->
                         Text(
                             note,
@@ -1020,7 +1073,7 @@ fun ChatScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             CircularProgressIndicator()
-                            Text("Mengambil halaman…")
+                            Text(Lang.tr("Mengambil halaman…"))
                         }
                     }
                     webErr != null -> Text(webErr)
@@ -1052,7 +1105,7 @@ fun ChatScreen(
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(webText))
                         Toast.makeText(ctx, "Disalin.", Toast.LENGTH_SHORT).show()
-                    }) { Text("Salin") }
+                    }) { Text(Lang.tr("Salin")) }
                 }
             },
             dismissButton = {
@@ -1068,9 +1121,9 @@ fun ChatScreen(
                                 "Dimasukkan ke input — review dulu sebelum kirim.",
                                 Toast.LENGTH_SHORT
                             ).show()
-                        }) { Text("Masukkan ke input chat") }
+                        }) { Text(Lang.tr("Masukkan ke input chat")) }
                     }
-                    TextButton(onClick = { webVm.reset() }) { Text("Tutup") }
+                    TextButton(onClick = { webVm.reset() }) { Text(Lang.tr("Tutup")) }
                 }
             }
         )

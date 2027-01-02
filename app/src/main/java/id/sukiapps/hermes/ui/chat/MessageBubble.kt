@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.border
 
@@ -156,21 +157,11 @@ fun MessageBubble(
                     }
                 Box(
                     modifier = Modifier
-                        .shadow(4.dp, UserBubbleShape, clip = false)
+                        .shadow(2.dp, UserBubbleShape, clip = false)
                         .clip(UserBubbleShape)
                         // Code77: warna solid — gradasi alpha code76
                         // meninggalkan garis horizontal samar di tengah teks.
-                        .background(MaterialTheme.colorScheme.primary)
-                        .border(
-                            1.dp,
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(
-                                    androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                )
-                            ),
-                            UserBubbleShape
-                        )
+                        .background(MaterialTheme.colorScheme.primaryContainer)
                         .combinedClickable(
                             onClick = {},
                             onLongClick = { menuOpen = true }
@@ -181,16 +172,19 @@ fun MessageBubble(
                         if (userHasTable) {
                             MarkdownText(
                                 text = message.content,
-                                textColor = MaterialTheme.colorScheme.onPrimary,
-                                onDarkBubble = true,
+                                textColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onDarkBubble = false,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {
                             Text(
-                                text = id.sukiapps.hermes.util.TextWrap.breakLongTokens(message.content),
+                                text = id.sukiapps.hermes.util.TextWrap.breakLongTokens(
+                                    message.content.replace(
+                                        Regex("https?://([^/\\s]{1,60})[^\\s]{40,}"),
+                                        "🔗 $1/…")),
                                 softWrap = true,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onPrimary
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
                         if (message.fileMeta != null) {
@@ -228,11 +222,8 @@ fun MessageBubble(
         // ---- Pesan assistant: flat ala Muse, tanpa bubble ----
         Surface(
             shape = AssistantBubbleShape,
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-            ),
-            shadowElevation = 1.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shadowElevation = 2.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(end = Adaptive.assistantEndPaddingDp(widthDp).dp)
@@ -350,7 +341,7 @@ fun MessageBubble(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = "Salin jawaban",
+                        contentDescription = Lang.tr("Salin jawaban"),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -362,7 +353,7 @@ fun MessageBubble(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Buat ulang jawaban",
+                            contentDescription = Lang.tr("Buat ulang jawaban"),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -416,12 +407,12 @@ fun MessageBubble(
                 }
         }
         DropdownMenuItem(
-            text = { Text("Balas") },
+            text = { Text(Lang.tr("Balas")) },
             leadingIcon = { Icon(Icons.Rounded.Reply, contentDescription = null) },
             onClick = { menuOpen = false; onReply() }
         )
         DropdownMenuItem(
-            text = { Text("Salin") },
+            text = { Text(Lang.tr("Salin")) },
             leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
             onClick = {
                 menuOpen = false
@@ -430,12 +421,12 @@ fun MessageBubble(
             }
         )
         DropdownMenuItem(
-            text = { Text("Pilih teks") },
+            text = { Text(Lang.tr("Pilih teks")) },
             leadingIcon = { Icon(Icons.Rounded.TextFields, contentDescription = null) },
             onClick = { menuOpen = false; selectOpen = true }
         )
         DropdownMenuItem(
-            text = { Text("Bagikan") },
+            text = { Text(Lang.tr("Bagikan")) },
             leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
             onClick = {
                 menuOpen = false
@@ -460,25 +451,25 @@ fun MessageBubble(
             }
         )
         DropdownMenuItem(
-            text = { Text("Teruskan") },
+            text = { Text(Lang.tr("Teruskan")) },
             leadingIcon = { Icon(Icons.Rounded.Forward, contentDescription = null) },
             onClick = { menuOpen = false; onForward() }
         )
         if (isUser) {
             DropdownMenuItem(
-                text = { Text("Edit & kirim ulang") },
+                text = { Text(Lang.tr("Edit & kirim ulang")) },
                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                 onClick = { menuOpen = false; onEdit() }
             )
             DropdownMenuItem(
-                text = { Text("Hapus") },
+                text = { Text(Lang.tr("Hapus")) },
                 leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
                 onClick = { menuOpen = false; deleteOpen = true }
             )
         }
         if (!isUser && isLastAssistant) {
             DropdownMenuItem(
-                text = { Text("Buat ulang jawaban") },
+                text = { Text(Lang.tr("Buat ulang jawaban")) },
                 leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
                 onClick = { menuOpen = false; onRegenerate() }
             )
@@ -487,7 +478,7 @@ fun MessageBubble(
     if (selectOpen) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { selectOpen = false },
-            title = { Text("Pilih teks") },
+            title = { Text(Lang.tr("Pilih teks")) },
             text = {
                 androidx.compose.foundation.text.selection.SelectionContainer {
                     Text(message.content)
@@ -496,24 +487,24 @@ fun MessageBubble(
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { selectOpen = false }
-                ) { Text("Tutup") }
+                ) { Text(Lang.tr("Tutup")) }
             }
         )
     }
     if (deleteOpen) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { deleteOpen = false },
-            title = { Text("Hapus pesan?") },
-            text = { Text("Pesanmu ini akan dihapus dari percakapan.") },
+            title = { Text(Lang.tr("Hapus pesan?")) },
+            text = { Text(Lang.tr("Pesanmu ini akan dihapus dari percakapan.")) },
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { deleteOpen = false; onDelete() }
-                ) { Text("Hapus") }
+                ) { Text(Lang.tr("Hapus")) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { deleteOpen = false }
-                ) { Text("Batal") }
+                ) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -522,7 +513,12 @@ fun MessageBubble(
 @Composable
 private fun AttachmentSummary(message: UiMessage) {
     if (message.attachmentSummary == null) return
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    ) {
+    Row(verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
         Icon(
             imageVector = Icons.Rounded.Description,
             contentDescription = null,
@@ -533,8 +529,11 @@ private fun AttachmentSummary(message: UiMessage) {
         Text(
             text = message.attachmentSummary,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
+    }
     }
     Spacer(Modifier.height(6.dp))
 }

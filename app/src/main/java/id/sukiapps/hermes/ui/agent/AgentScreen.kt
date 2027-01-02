@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.agent
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Intent
 import android.graphics.Bitmap
@@ -174,13 +175,13 @@ fun AgentScreen(
                 if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
-                        contentDescription = "Avatar agen",
+                        contentDescription = Lang.tr("Avatar agen"),
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     Icon(
                         Icons.Filled.Person,
-                        contentDescription = "Avatar bawaan",
+                        contentDescription = Lang.tr("Avatar bawaan"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(72.dp)
                     )
@@ -198,7 +199,7 @@ fun AgentScreen(
             ) {
                 Icon(
                     Icons.Filled.Edit,
-                    contentDescription = "Ganti avatar",
+                    contentDescription = Lang.tr("Ganti avatar"),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(16.dp)
                 )
@@ -243,7 +244,7 @@ fun AgentScreen(
                 transitionSpec = {
                     fadeIn(tween(150)) togetherWith fadeOut(tween(150))
                 },
-                label = "agent_tab"
+                label = Lang.tr("agent_tab")
             ) { t ->
                 when (t) {
                     0 -> ActivityTab(vm = vm, onOpenConversation = onOpenConversation)

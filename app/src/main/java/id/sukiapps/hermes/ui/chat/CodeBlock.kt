@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,7 @@ fun CodeBlock(
             ) {
                 Icon(
                     imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = "Salin kode",
+                    contentDescription = Lang.tr("Salin kode"),
                     tint = fg.copy(alpha = 0.7f),
                     modifier = Modifier.size(16.dp)
                 )

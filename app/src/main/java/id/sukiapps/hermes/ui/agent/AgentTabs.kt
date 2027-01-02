@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.agent
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.Manifest
 import android.app.Activity
@@ -259,7 +260,7 @@ private fun ActivityRow(a: AgentActivityEntity, onTap: () -> Unit) {
         if (a.refId != null) {
             Icon(
                 Icons.Filled.ChevronRight,
-                contentDescription = "Buka",
+                contentDescription = Lang.tr("Buka"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
@@ -405,7 +406,7 @@ private fun ApprovalRow(a: ApprovalEntity) {
                     text = "GH",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
-                    color = Color.Black
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         } else {
@@ -515,7 +516,7 @@ private fun SysCard(
                     } else {
                         Icon(
                             Icons.Filled.Refresh,
-                            contentDescription = "Muat ulang",
+                            contentDescription = Lang.tr("Muat ulang"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -584,7 +585,7 @@ private fun DeviceCard(vm: AgentScreenViewModel) {
     }
     LaunchedEffect(Unit) { load() }
 
-    SysCard(title = "Perangkat", loading = loading, onRefresh = ::load) {
+    SysCard(title = Lang.tr("Perangkat"), loading = loading, onRefresh = ::load) {
         SysRow("Baterai") { SysText(info.battery) }
         SysRow("Jaringan") { SysText(info.network) }
         SysRow("Penyimpanan") { SysText(info.storage) }
@@ -658,7 +659,7 @@ private fun ServerCard(vm: AgentScreenViewModel) {
     }
     LaunchedEffect(Unit) { load() }
 
-    SysCard(title = "Server", loading = loading, onRefresh = ::load) {
+    SysCard(title = Lang.tr("Server"), loading = loading, onRefresh = ::load) {
         SysRow("Jerouter") { ServerStatus(jerouter) }
         SysRow("muse-vm") {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -705,6 +706,7 @@ private fun StatusDot(ok: Boolean?) {
 }
 
 /** HEAD ke baseUrl dengan client lokal baru (tanpa auth), timeout 5 dtk. */
+@Suppress("SuspiciousIndentation")
 private fun checkJerouter(baseUrl: String): CheckResult {
     val t0 = SystemClock.elapsedRealtime()
     return try {
@@ -760,7 +762,7 @@ private fun QuotaCard(vm: AgentScreenViewModel) {
     // Cache per buka tab: LaunchedEffect sekali.
     LaunchedEffect(Unit) { load() }
 
-    SysCard(title = "Kuota AI", loading = loading, onRefresh = ::load) {
+    SysCard(title = Lang.tr("Kuota AI"), loading = loading, onRefresh = ::load) {
         SysRow("Pesan hari ini") { SysText("$msgCount pesan") }
         SysRow("Estimasi token") { SysText("~$tokens") }
     }
@@ -847,7 +849,7 @@ fun RemindersTab(vm: AgentScreenViewModel) {
             containerColor = id.sukiapps.hermes.ui.theme.AppAccent,
             contentColor = MaterialTheme.colorScheme.onPrimary
         ) {
-            Icon(Icons.Filled.Add, contentDescription = "Tambah pengingat")
+            Icon(Icons.Filled.Add, contentDescription = Lang.tr("Tambah pengingat"))
         }
     }
 }
@@ -951,7 +953,7 @@ private fun ReminderRow(r: ReminderEntity, onTap: () -> Unit) {
         }
         Icon(
             Icons.Filled.ChevronRight,
-            contentDescription = "Edit",
+            contentDescription = Lang.tr("Edit"),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
@@ -1032,7 +1034,7 @@ private fun ReminderEditor(
         TextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("Judul") },
+            label = { Text(Lang.tr("Judul")) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
@@ -1064,14 +1066,14 @@ private fun ReminderEditor(
         Spacer(Modifier.height(8.dp))
 
         Button(onClick = ::save, modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan")
+            Text(Lang.tr("Simpan"))
         }
         if (!isNew) {
             OutlinedButton(
                 onClick = { showDeleteConfirm = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Hapus", color = MaterialTheme.colorScheme.error)
+                Text(Lang.tr("Hapus"), color = MaterialTheme.colorScheme.error)
             }
         }
     }
@@ -1092,10 +1094,10 @@ private fun ReminderEditor(
                             .format(Date(ms))
                     }
                     showDatePicker = false
-                }) { Text("OK") }
+                }) { Text(Lang.tr("OK")) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+                TextButton(onClick = { showDatePicker = false }) { Text(Lang.tr("Batal")) }
             }
         ) { DatePicker(state = dpState) }
     }
@@ -1113,10 +1115,10 @@ private fun ReminderEditor(
                 TextButton(onClick = {
                     time = "%02d:%02d".format(tpState.hour, tpState.minute)
                     showTimePicker = false
-                }) { Text("OK") }
+                }) { Text(Lang.tr("OK")) }
             },
             dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) { Text("Batal") }
+                TextButton(onClick = { showTimePicker = false }) { Text(Lang.tr("Batal")) }
             },
             text = { TimePicker(state = tpState) }
         )
@@ -1125,7 +1127,7 @@ private fun ReminderEditor(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Hapus pengingat?") },
+            title = { Text(Lang.tr("Hapus pengingat?")) },
             text = { Text("Pengingat \"${initial?.title}\" akan dihapus permanen.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -1136,10 +1138,10 @@ private fun ReminderEditor(
                         }
                         onDone()
                     }
-                }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+                }) { Text(Lang.tr("Hapus"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Batal") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -1266,7 +1268,7 @@ fun IdentityTab(
                 onLongPress = { sheetFile = SOUL_CARDS[5].file },
                 modifier = Modifier.weight(1f))
         }
-        Text("Semua File Agent", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+        Text(Lang.tr("Semua File Agent"), fontSize = 17.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface)
         Text("Satu sumber kebenaran di Profil/Layar Agen; perubahan berlaku chat/tools berikutnya. features.md hanya dibaca.",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1329,20 +1331,20 @@ private fun SoulCard(
     }
 
     // Gradien radial dengan center yang bergerak SANGAT pelan (60 dtk).
-    val inf = rememberInfiniteTransition(label = "soulgrad")
+    val inf = rememberInfiniteTransition(label = Lang.tr("soulgrad"))
     val fx by inf.animateFloat(
         initialValue = 0.3f, targetValue = 0.7f,
         animationSpec = infiniteRepeatable(
             tween(60000, easing = LinearEasing), RepeatMode.Reverse
         ),
-        label = "fx"
+        label = Lang.tr("fx")
     )
     val fy by inf.animateFloat(
         initialValue = 0.65f, targetValue = 0.35f,
         animationSpec = infiniteRepeatable(
             tween(60000, easing = LinearEasing), RepeatMode.Reverse
         ),
-        label = "fy"
+        label = Lang.tr("fy")
     )
     val density = LocalDensity.current
     val (cx, cy, radius) = with(density) {
@@ -1433,21 +1435,21 @@ private fun IdentityEditSheet(
             TextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Nama tampilan") },
+                label = { Text(Lang.tr("Nama tampilan")) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
             TextField(
                 value = status,
                 onValueChange = { status = it },
-                label = { Text("Status default") },
+                label = { Text(Lang.tr("Status default")) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
             TextField(
                 value = bio,
                 onValueChange = { bio = it },
-                label = { Text("Bio (1 baris)") },
+                label = { Text(Lang.tr("Bio (1 baris)")) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -1460,7 +1462,7 @@ private fun IdentityEditSheet(
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Simpan") }
+            ) { Text(Lang.tr("Simpan")) }
             Spacer(Modifier.height(8.dp))
         }
     }
@@ -1586,7 +1588,7 @@ private fun IdentityFileSheet(
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = { confirmRestore = v }) {
-                                Text("Kembalikan ke versi ini")
+                                Text(Lang.tr("Kembalikan ke versi ini"))
                             }
                         }
                     }
@@ -1599,7 +1601,7 @@ private fun IdentityFileSheet(
     confirmRestore?.let { v ->
         AlertDialog(
             onDismissRequest = { confirmRestore = null },
-            title = { Text("Kembalikan versi?") },
+            title = { Text(Lang.tr("Kembalikan versi?")) },
             text = { Text("Isi $file saat ini akan dibackup dulu sebelum dikembalikan.") },
             confirmButton = {
                 TextButton(onClick = {
@@ -1620,10 +1622,10 @@ private fun IdentityFileSheet(
                             onRestored()
                         }
                     }
-                }) { Text("Kembalikan") }
+                }) { Text(Lang.tr("Kembalikan")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRestore = null }) { Text("Batal") }
+                TextButton(onClick = { confirmRestore = null }) { Text(Lang.tr("Batal")) }
             }
         )
     }

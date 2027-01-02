@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.apps
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -123,13 +124,13 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
                 ) {
                     Row(modifier = Modifier.fillMaxSize()) {
                         SegmentButton(
-                            label = "Artefak",
+                            label = Lang.tr("Artefak"),
                             active = tab == "artefak",
                             onClick = { tab = "artefak" },
                             modifier = Modifier.weight(1f)
                         )
                         SegmentButton(
-                            label = "Media",
+                            label = Lang.tr("Media"),
                             active = tab == "media",
                             onClick = { tab = "media" },
                             modifier = Modifier.weight(1f)
@@ -146,7 +147,7 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
                 ) {
                     Icon(
                         Icons.Rounded.Add,
-                        contentDescription = "Tambah file",
+                        contentDescription = Lang.tr("Tambah file"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -157,9 +158,9 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
                     contentAlignment = Alignment.Center
                 ) {
                     id.sukiapps.hermes.ui.theme.HermesEmptyState(
-                        title = "Belum ada file",
-                        message = "Artefak dan media hasil kerja Hermes akan berkumpul di sini.",
-                        actionLabel = "Tambah file",
+                        title = Lang.tr("Belum ada file"),
+                        message = Lang.tr("Artefak dan media hasil kerja Hermes akan berkumpul di sini."),
+                        actionLabel = Lang.tr("Tambah file"),
                         onAction = { picker.launch("*/*") },
                         icon = Icons.Rounded.FolderOpen
                     )
@@ -186,16 +187,16 @@ fun AppsScreen(vm: AppsViewModel = hiltViewModel()) {
     deleting?.let { a ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Hapus file?") },
+            title = { Text(Lang.tr("Hapus file?")) },
             text = { Text("File \"${a.name}\" akan dihapus permanen.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.delete(a.id)
                     deleting = null
-                }) { Text("Hapus", color = AppDanger) }
+                }) { Text(Lang.tr("Hapus"), color = AppDanger) }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("Batal") }
+                TextButton(onClick = { deleting = null }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -271,25 +272,25 @@ private fun ArtifactRow(
             IconButton(onClick = { menuOpen = true }) {
                 Icon(
                     Icons.Rounded.MoreVert,
-                    contentDescription = "Aksi",
+                    contentDescription = Lang.tr("Aksi"),
                     tint = cs.onSurfaceVariant
                 )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text("Buka") },
+                    text = { Text(Lang.tr("Buka")) },
                     onClick = { menuOpen = false; onOpen() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Bagikan") },
+                    text = { Text(Lang.tr("Bagikan")) },
                     onClick = { menuOpen = false; onShare() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Unduh") },
+                    text = { Text(Lang.tr("Unduh")) },
                     onClick = { menuOpen = false; onDownload() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Hapus", color = AppDanger) },
+                    text = { Text(Lang.tr("Hapus"), color = AppDanger) },
                     onClick = { menuOpen = false; onDelete() }
                 )
             }

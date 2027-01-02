@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -183,14 +184,14 @@ fun ManusTaskCard(
             Spacer(modifier = Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (task.status.isActive) {
-                    OutlinedButton(onClick = onCancel) { Text("Batal") }
+                    OutlinedButton(onClick = onCancel) { Text(Lang.tr("Batal")) }
                 }
                 if (showResume && (task.status == TaskStatus.STOPPED || task.status.isActive)) {
-                    Button(onClick = onResume) { Text("Lanjutkan") }
+                    Button(onClick = onResume) { Text(Lang.tr("Lanjutkan")) }
                 }
-                OutlinedButton(onClick = onOpenAgent) { Text("Buka di Agent") }
+                OutlinedButton(onClick = onOpenAgent) { Text(Lang.tr("Buka di Agent")) }
                 if (task.isFinished) {
-                    TextButton(onClick = onDismissFinished) { Text("Tutup") }
+                    TextButton(onClick = onDismissFinished) { Text(Lang.tr("Tutup")) }
                 }
             }
         }

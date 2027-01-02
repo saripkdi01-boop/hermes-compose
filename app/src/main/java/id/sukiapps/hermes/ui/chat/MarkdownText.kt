@@ -254,7 +254,7 @@ private fun MarkdownTable(
                 shape = RoundedCornerShape(10.dp),
                 color = Color.Transparent,
                 border = BorderStroke(1.dp, borderColor),
-                modifier = Modifier.fillMaxWidth().then(scrollModifier)
+                modifier = scrollModifier.padding(end = 4.dp)
             ) {
                 Column(modifier = Modifier.width(totalWidth)) {
                     Row(modifier = Modifier.background(headerBg)) {

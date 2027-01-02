@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -146,11 +147,11 @@ fun ChatApprovalCard(
                 Button(
                     onClick = onGrant,
                     modifier = Modifier.sizeIn(minHeight = 48.dp)
-                ) { Text("Izinkan sekali") }
+                ) { Text(Lang.tr("Izinkan sekali")) }
                 OutlinedButton(
                     onClick = onDeny,
                     modifier = Modifier.sizeIn(minHeight = 48.dp)
-                ) { Text("Tolak (lewati langkah)") }
+                ) { Text(Lang.tr("Tolak (lewati langkah)")) }
             }
         }
     }
@@ -200,7 +201,7 @@ fun ChatOptionCard(
                     if (selected) {
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
-                            contentDescription = "Terpilih",
+                            contentDescription = Lang.tr("Terpilih"),
                             tint = scheme.primary,
                             modifier = Modifier.size(20.dp)
                         )

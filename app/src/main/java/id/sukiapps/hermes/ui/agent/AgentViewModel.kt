@@ -35,6 +35,7 @@ data class AgentUiState(
     // v11 F5: refleksi otomatis + laporan mingguan (kartu Identitas).
     val insights: String = "",
     val weekly: String = "",
+    val files: Map<String,String> = emptyMap(),
     val loading: Boolean = true,
     /** rev naik tiap reload — dipakai sebagai remember key di editor. */
     val rev: Int = 0,
@@ -71,10 +72,11 @@ class AgentViewModel @Inject constructor(
         // v11 F5: insights + weekly (file refleksi, best-effort).
         val insights = AgentFiles.read(appCtx, AgentFiles.INSIGHTS)
         val weekly = AgentFiles.read(appCtx, AgentFiles.WEEKLY)
+        val files = AgentFiles.ALL.associateWith { AgentFiles.read(appCtx, it) }
         _state.update {
             it.copy(
                 soul = soul, memory = memory, todo = todo, agents = agents,
-                insights = insights, weekly = weekly,
+                insights = insights, weekly = weekly, files = files,
                 loading = false, rev = it.rev + 1,
                 todos = parseTodoItems(todo)
             )

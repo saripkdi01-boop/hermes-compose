@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.audit
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,15 +51,15 @@ fun AuditScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Riwayat Izin") },
+                title = { Text(Lang.tr("Riwayat Izin")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Kembali")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = Lang.tr("Kembali"))
                     }
                 },
                 actions = {
                     IconButton(onClick = { vm.reload() }) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Muat ulang")
+                        Icon(Icons.Filled.Refresh, contentDescription = Lang.tr("Muat ulang"))
                     }
                 }
             )
@@ -81,22 +82,22 @@ fun AuditScreen(
                 FilterChip(
                     selected = state.filter == AuditFilter.ALL,
                     onClick = { vm.setFilter(AuditFilter.ALL) },
-                    label = { Text("Semua") }
+                    label = { Text(Lang.tr("Semua")) }
                 )
                 FilterChip(
                     selected = state.filter == AuditFilter.GRANTED,
                     onClick = { vm.setFilter(AuditFilter.GRANTED) },
-                    label = { Text("Diizinkan") }
+                    label = { Text(Lang.tr("Diizinkan")) }
                 )
                 FilterChip(
                     selected = state.filter == AuditFilter.DENIED,
                     onClick = { vm.setFilter(AuditFilter.DENIED) },
-                    label = { Text("Ditolak") }
+                    label = { Text(Lang.tr("Ditolak")) }
                 )
             }
             Spacer(Modifier.height(12.dp))
             if (state.loading) {
-                Text("Memuat…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(Lang.tr("Memuat…"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val items = vm.visible()
                 if (items.isEmpty()) {

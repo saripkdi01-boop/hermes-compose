@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.ui.draw.shadow
 
@@ -355,7 +356,7 @@ fun InputBar(
                     ) {
                         Icon(
                             Icons.Rounded.Delete,
-                            contentDescription = "Buang rekaman",
+                            contentDescription = Lang.tr("Buang rekaman"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -373,7 +374,7 @@ fun InputBar(
                         ) {
                             Icon(
                                 Icons.Rounded.Stop,
-                                contentDescription = "Stop rekam",
+                                contentDescription = Lang.tr("Stop rekam"),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -390,7 +391,7 @@ fun InputBar(
                         ) {
                             Icon(
                                 Icons.Rounded.ArrowUpward,
-                                contentDescription = "Kirim rekaman",
+                                contentDescription = Lang.tr("Kirim rekaman"),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -400,7 +401,7 @@ fun InputBar(
         }
 
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(26.dp),
             shadowElevation = 2.dp,
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
             border = BorderStroke(
@@ -421,17 +422,17 @@ fun InputBar(
                 )
         ) {
             Row(
-                modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
+                modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
                 // + lampiran di DALAM pill kiri → menu opsi.
                 IconButton(
                     onClick = { attachOpen = true },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Add,
-                        contentDescription = "Lampiran & aksi",
+                        contentDescription = Lang.tr("Lampiran & aksi"),
                         modifier = Modifier.size(HermesIcons.glyph),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -441,27 +442,27 @@ fun InputBar(
                     onDismissRequest = { attachOpen = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Galeri foto") },
+                        text = { Text(Lang.tr("Galeri foto")) },
                         leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onPickImage() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Video") },
+                        text = { Text(Lang.tr("Video")) },
                         leadingIcon = { Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onPickVideo() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Kamera") },
+                        text = { Text(Lang.tr("Kamera")) },
                         leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onTakePhoto() }
                     )
                     DropdownMenuItem(
-                        text = { Text("File / dokumen") },
+                        text = { Text(Lang.tr("File / dokumen")) },
                         leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onPickDocument() }
                     )
                     DropdownMenuItem(
-                        text = { Text("Ambil dari web") },
+                        text = { Text(Lang.tr("Ambil dari web")) },
                         leadingIcon = { Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(HermesIcons.glyphSmall), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         onClick = { attachOpen = false; onWebFetch() }
                     )
@@ -472,12 +473,14 @@ fun InputBar(
                     onValueChange = onInputChange,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp, max = 120.dp)
+                        .heightIn(min = 40.dp, max = 96.dp)
                         .onFocusChanged { composerFocused = it.isFocused },
+                    textStyle = MaterialTheme.typography.bodyLarge
+                        .copy(fontSize = 15.sp, lineHeight = 20.sp),
                     placeholder = {
-                        if (!composerFocused) {
+                        if (input.isEmpty()) {
                             Text(
-                                "Tulis pesan…",
+                                id.sukiapps.hermes.domain.Language.t("Tulis pesan…","Write a message…","संदेश लिखें…"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -511,11 +514,11 @@ fun InputBar(
                             )
                         }
                     },
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Mic,
-                        contentDescription = "Rekam suara",
+                        contentDescription = Lang.tr("Rekam suara"),
                         modifier = Modifier.size(HermesIcons.glyph),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -533,7 +536,7 @@ fun InputBar(
                     ) == 0f
                 }
                 Box(
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(40.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isStreaming && !reducedMotion) {
@@ -546,30 +549,13 @@ fun InputBar(
                     }
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .shadow(4.dp, CircleShape, clip = false)
+                            .size(40.dp)
+                            .shadow(2.dp, CircleShape, clip = false)
                             .background(
-                                brush = if (isStreaming || input.isNotBlank()) {
-                                    androidx.compose.ui.graphics.Brush.linearGradient(
-                                        listOf(AppAccent, AppAccent.copy(alpha = 0.72f))
-                                    )
-                                } else {
-                                    androidx.compose.ui.graphics.Brush.linearGradient(
-                                        listOf(
-                                            MaterialTheme.colorScheme.onSurface
-                                                .copy(alpha = 0.12f),
-                                            MaterialTheme.colorScheme.onSurface
-                                                .copy(alpha = 0.12f)
-                                        )
-                                    )
-                                },
+                                color = if (isStreaming || input.isNotBlank())
+                                    AppAccent
+                                else MaterialTheme.colorScheme.surfaceVariant,
                                 shape = CircleShape
-                            )
-                            .border(
-                                if (showStop) 2.dp else 0.dp,
-                                if (showStop) MaterialTheme.colorScheme.onSurface
-                                else Color.Transparent,
-                                CircleShape
                             )
                             .clickable(
                                 enabled = isStreaming || input.isNotBlank()
@@ -593,7 +579,7 @@ fun InputBar(
                                         )
                                 }
                             },
-                            label = "send-stop-morph"
+                            label = Lang.tr("send-stop-morph")
                         ) { stop ->
                             if (stop) {
                                 // Stop rounded modern, label aksesibilitas.
@@ -605,7 +591,7 @@ fun InputBar(
                                             RoundedCornerShape(4.5.dp)
                                         )
                                         .semantics {
-                                            contentDescription = "Hentikan"
+                                            contentDescription = Lang.tr("Hentikan")
                                         }
                                 )
                             } else {
@@ -691,7 +677,7 @@ private fun ReplyDraftStrip(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Batalkan balasan",
+                    contentDescription = Lang.tr("Batalkan balasan"),
                     modifier = Modifier.size(HermesIcons.glyphSmall),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )

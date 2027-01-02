@@ -163,4 +163,18 @@ object HermesCoreNative {
         if (available) runCatching { nativeBackupUnpack(payload, secret) }.getOrNull() else null
     fun dbMigrate(raw: String): String? =
         if (available) runCatching { nativeDbMigrate(raw) }.getOrNull() else null
+
+    // ---- Code86 antrean/sela: Rust validasi, Kotlin fallback paritas ----
+    // .so lama tanpa simbol baru -> null -> fallback, tidak crash.
+    fun promptQueueClassify(text: String): Int? =
+        if (available) runCatching { nativePromptQueueClassify(text) }
+            .getOrNull()?.takeIf { it in 0..4 } else null
+    fun promptQueueCanTransition(from: Int, to: Int): Boolean? =
+        if (available) runCatching { nativePromptQueueCanTransition(from, to) }
+            .getOrNull() else null
+
+    @JvmStatic private external fun nativePromptQueueClassify(text: String): Int
+    @JvmStatic private external fun nativePromptQueueCanTransition(
+        from: Int, to: Int
+    ): Boolean
 }

@@ -138,7 +138,7 @@ class HermesRuntime @Inject constructor(
         }
 
     suspend fun pythonRun(
-        code: String, maxSeconds: Int = 15, session: Boolean = true,
+        code: String, maxSeconds: Int = 15, session: Boolean = true, stdinText: String = "",
         onChunk: ((String) -> Unit)? = null
     ): Pair<String, Boolean> = withContext(Dispatchers.IO) {
         if (killSwitch) {
@@ -149,10 +149,22 @@ class HermesRuntime @Inject constructor(
         audit("python_run", "code ${code.length} char, batas ${maxSeconds}s")
         runCatching {
             val t0 = System.currentTimeMillis()
-            val r = formatRun(callPy(
+            val raw = formatRun(callPy(
                 "run_code", code, sandboxDir.absolutePath,
-                maxSeconds.coerceIn(1, 600), 200_000, if (session) 1 else 0
+                maxSeconds.coerceIn(1, 600), 2_000_000, if (session) 1 else 0, stdinText
             ))
+            // Code87: output besar tidak dipotong buktinya; penuh
+            // disimpan artefak file, UI/model menerima ringkasan +
+            // halaman awal/akhir + path artefak.
+            val r = if (raw.first.length > 200_000) {
+                val dir = File(rootDir, "artifacts").apply { mkdirs() }
+                val f = File(dir, "python-output-${System.currentTimeMillis()}.txt")
+                f.writeText(raw.first)
+                ("Output penuh ${raw.first.length} karakter disimpan artefak: " +
+                    "${f.absolutePath}\n--- awal ---\n" +
+                    raw.first.take(100_000) +
+                    "\n--- akhir ---\n" + raw.first.takeLast(50_000)) to raw.second
+            } else raw
             onChunk?.invoke(r.first)
             recordTool("python_run", r.second, System.currentTimeMillis() - t0, code)
             r
@@ -431,7 +443,7 @@ class HermesRuntime @Inject constructor(
     // ---------- Browser ----------
 
     /** Ekstrak halaman publik (judul/teks/tautan/tabel), anti-SSRF. */
-    suspend fun browserExtract(url: String): Pair<String, Boolean> =
+    suspend fun browserExtract(url: String, offset: Int = 0): Pair<String, Boolean> =
         withContext(Dispatchers.IO) {
             if (!WebFetchConnector.isPublicHttpUrl(url)) {
                 return@withContext "URL browser otomatis harus publik " +
@@ -454,9 +466,14 @@ class HermesRuntime @Inject constructor(
                         }
                         String(buf, 0, off, Charsets.UTF_8)
                     }.orEmpty()
-                    BrowserExtractParser.format(
-                        url, BrowserExtractParser.parse(html, url)
-                    ) to true
+                    val full = BrowserExtractParser.format(
+                        url, BrowserExtractParser.parse(html, url))
+                    val page = full.drop(offset.coerceAtLeast(0)).take(4500)
+                    val next = offset + page.length
+                    (page + if (next < full.length)
+                        "\n…[halaman ${offset}-${next} dari ${full.length} " +
+                        "karakter; lanjut browser_extract offset=$next]"
+                        else "\n[selesai: ${full.length} karakter]") to true
                 }
             }.getOrElse { "Browser gagal: ${it.message}" to false }
         }

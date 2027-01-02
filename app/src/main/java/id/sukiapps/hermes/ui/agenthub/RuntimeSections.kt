@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.agenthub
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -60,7 +61,7 @@ fun PythonSection(vm: AgentHubViewModel, note: (String) -> Unit) {
     LaunchedEffect(Unit) { version = runtime.pythonVersion() }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Python lewat chat", style = MaterialTheme.typography.titleMedium)
+            Text(Lang.tr("Python lewat chat"), style = MaterialTheme.typography.titleMedium)
             Text(version, style = MaterialTheme.typography.bodySmall)
             Text(
                 "Cukup minta di chat — Hermes menjalankan Python tertanam " +
@@ -69,7 +70,7 @@ fun PythonSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                 style = MaterialTheme.typography.bodySmall
             )
             Row(Modifier.fillMaxWidth()) {
-                Text("Kill switch runtime", Modifier.weight(1f))
+                Text(Lang.tr("Kill switch runtime"), Modifier.weight(1f))
                 Switch(checked = kill, onCheckedChange = {
                     kill = it; runtime.killSwitch = it
                     note(if (it) "Runtime Python/installer dimatikan." else "Runtime dihidupkan lagi.")
@@ -77,16 +78,16 @@ fun PythonSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             }
             OutlinedTextField(
                 value = code, onValueChange = { code = it },
-                label = { Text("Kode Python") },
+                label = { Text(Lang.tr("Kode Python")) },
                 modifier = Modifier.fillMaxWidth().height(90.dp)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
                     scope.launch { output = runtime.pythonCompile(code).first }
-                }) { Text("Compile") }
+                }) { Text(Lang.tr("Compile")) }
                 OutlinedButton(onClick = {
                     scope.launch { output = runtime.pythonAnalyze(code).first }
-                }) { Text("Analisa") }
+                }) { Text(Lang.tr("Analisa")) }
                 Button(onClick = {
                     scope.launch {
                         val level = when (PythonRisk.level(code)) {
@@ -102,7 +103,7 @@ fun PythonSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         output = if (!ok) "Ditolak: Python tidak dijalankan."
                         else runtime.pythonRun(code).first
                     }
-                }) { Text("Jalankan") }
+                }) { Text(Lang.tr("Jalankan")) }
             }
             if (output.isNotBlank()) {
                 Text(output, style = MaterialTheme.typography.bodySmall)
@@ -121,7 +122,7 @@ fun ToolsSection(vm: AgentHubViewModel, note: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Tool / Repo Terpasang", style = MaterialTheme.typography.titleMedium)
+            Text(Lang.tr("Tool / Repo Terpasang"), style = MaterialTheme.typography.titleMedium)
             Text(
                 "Download+ekstrak repo GitHub/GitLab/Bitbucket/Codeberg " +
                     "atau ZIP publik ke sandbox. Install script asing tidak " +
@@ -130,7 +131,7 @@ fun ToolsSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             )
             OutlinedTextField(
                 value = url, onValueChange = { url = it },
-                label = { Text("URL repo atau ZIP publik") },
+                label = { Text(Lang.tr("URL repo atau ZIP publik")) },
                 modifier = Modifier.fillMaxWidth()
             )
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -152,12 +153,12 @@ fun ToolsSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                     output = runtime.install(url.trim(), "", "repo", pat).first
                     busy = false
                 }
-            }) { Text("Pasang ke sandbox") }
+            }) { Text(Lang.tr("Pasang ke sandbox")) }
             OutlinedButton(onClick = {
                 output = runtime.installedSummary() + "\nTool dinamis: " +
                     runtime.manifests().joinToString(", ") { it.name }
                         .ifBlank { "(belum ada)" }
-            }) { Text("Muat ulang daftar") }
+            }) { Text(Lang.tr("Muat ulang daftar")) }
             Text(output, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -187,7 +188,7 @@ fun BrowserSection(vm: AgentHubViewModel, note: (String) -> Unit) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Browser — Playwright MCP", style = MaterialTheme.typography.titleMedium)
+            Text(Lang.tr("Browser — Playwright MCP"), style = MaterialTheme.typography.titleMedium)
             Text(
                 "Automation resmi Playwright MCP lewat backend bridge; " +
                     "browser visual ini untuk lihat halaman. Form tetap izin kamu.",
@@ -195,19 +196,19 @@ fun BrowserSection(vm: AgentHubViewModel, note: (String) -> Unit) {
             )
             OutlinedTextField(
                 value = url, onValueChange = { url = it },
-                label = { Text("URL") }, modifier = Modifier.fillMaxWidth()
+                label = { Text(Lang.tr("URL")) }, modifier = Modifier.fillMaxWidth()
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = {
                     val target = if (url.startsWith("http")) url else "https://$url"
                     webView?.loadUrl(target)
-                }) { Text("Buka") }
+                }) { Text(Lang.tr("Buka")) }
                 OutlinedButton(onClick = { webView?.goBack() }) { Text("←") }
                 OutlinedButton(onClick = { webView?.goForward() }) { Text("→") }
                 OutlinedButton(onClick = { webView?.reload() }) { Text("↻") }
             }
             Row(Modifier.fillMaxWidth()) {
-                Text("Izinkan isi/kirim form", Modifier.weight(1f))
+                Text(Lang.tr("Izinkan isi/kirim form"), Modifier.weight(1f))
                 Switch(checked = allowForm, onCheckedChange = {
                     allowForm = it
                     if (it) {
@@ -261,7 +262,7 @@ fun BrowserSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                     scope.launch {
                         status = runtime.browserExtract(url).first.take(3_000)
                     }
-                }) { Text("Ekstrak teks/tabel") }
+                }) { Text(Lang.tr("Ekstrak teks/tabel")) }
                 OutlinedButton(onClick = {
                     val view = webView
                     if (view == null || view.width == 0) {
@@ -283,7 +284,7 @@ fun BrowserSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                             status = "Screenshot tersimpan: ${file.name} (${file.length()} byte)"
                         }
                     }
-                }) { Text("Screenshot") }
+                }) { Text(Lang.tr("Screenshot")) }
             }
             Text(status, style = MaterialTheme.typography.bodySmall)
         }
@@ -307,7 +308,7 @@ fun UpgradeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Upgrade Diri", style = MaterialTheme.typography.titleMedium)
+            Text(Lang.tr("Upgrade Diri"), style = MaterialTheme.typography.titleMedium)
             Text(
                 "Rencana → izin → snapshot → eksekusi sandbox → tes → " +
                     "paket build → verifikasi → siap pasang. Tanpa silent " +
@@ -315,7 +316,7 @@ fun UpgradeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                     "berstatus siap dikirim build.",
                 style = MaterialTheme.typography.bodySmall
             )
-            OutlinedTextField(title, { title = it }, label = { Text("Judul upgrade") },
+            OutlinedTextField(title, { title = it }, label = { Text(Lang.tr("Judul upgrade")) },
                 modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("LOCAL_TOOL", "CONFIG", "NATIVE_APK").forEach { k ->
@@ -325,7 +326,7 @@ fun UpgradeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                     )
                 }
             }
-            OutlinedTextField(code, { code = it }, label = { Text("Patch/kode Python") },
+            OutlinedTextField(code, { code = it }, label = { Text(Lang.tr("Patch/kode Python")) },
                 modifier = Modifier.fillMaxWidth().height(130.dp))
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -351,7 +352,7 @@ fun UpgradeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         status = upgrade.execute(plan).first
                         busy = false
                     }
-                }) { Text("Eksekusi upgrade") }
+                }) { Text(Lang.tr("Eksekusi upgrade")) }
                 OutlinedButton(enabled = !busy, onClick = {
                     scope.launch {
                         val ok = vm.gate.request(
@@ -362,11 +363,11 @@ fun UpgradeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         status = if (!ok) "Rollback dibatalkan."
                         else upgrade.rollback().first
                     }
-                }) { Text("Pulihkan") }
+                }) { Text(Lang.tr("Pulihkan")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { status = upgrade.statusSummary() }) {
-                    Text("Status")
+                    Text(Lang.tr("Status"))
                 }
                 OutlinedButton(onClick = {
                     val intent = upgrade.installIntent()
@@ -376,7 +377,7 @@ fun UpgradeSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         ctx.startActivity(intent)
                         note("Installer Android dibuka; keputusan pasang di tangan Kapten.")
                     }
-                }) { Text("Pasang APK hasil") }
+                }) { Text(Lang.tr("Pasang APK hasil")) }
             }
             Text(status, style = MaterialTheme.typography.bodySmall)
         }
@@ -401,7 +402,7 @@ fun ResearchSection(vm: AgentHubViewModel, note: (String) -> Unit) {
     val shown = id.sukiapps.hermes.domain.runtime.ResearchCore.filter(rows, query)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Riset Web", style = MaterialTheme.typography.titleMedium)
+            Text(Lang.tr("Riset Web"), style = MaterialTheme.typography.titleMedium)
             Text(
                 "Sumber → ekstrak kolom → tabel periksa → ekspor CSV/Markdown. " +
                     "Setiap baris wajib sumber; belum terverifikasi ditandai, " +
@@ -409,9 +410,9 @@ fun ResearchSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedTextField(project, { project = it; refresh++ },
-                label = { Text("Proyek riset") }, modifier = Modifier.fillMaxWidth())
+                label = { Text(Lang.tr("Proyek riset")) }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(urls, { urls = it },
-                label = { Text("Daftar URL (satu per baris, maks 10)") },
+                label = { Text(Lang.tr("Daftar URL (satu per baris, maks 10)")) },
                 modifier = Modifier.fillMaxWidth().height(110.dp))
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -421,19 +422,19 @@ fun ResearchSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                         status = store.collect(project, urls).first
                         busy = false; refresh++
                     }
-                }) { Text("Ambil & ekstrak") }
+                }) { Text(Lang.tr("Ambil & ekstrak")) }
                 OutlinedButton(onClick = {
                     status = store.export(project, "csv").first
-                }) { Text("Ekspor CSV") }
+                }) { Text(Lang.tr("Ekspor CSV")) }
                 OutlinedButton(onClick = {
                     status = store.export(project, "markdown").first
-                }) { Text("Markdown") }
+                }) { Text(Lang.tr("Markdown")) }
             }
             OutlinedTextField(query, { query = it },
-                label = { Text("Filter/search tabel") },
+                label = { Text(Lang.tr("Filter/search tabel")) },
                 modifier = Modifier.fillMaxWidth())
             if (shown.isEmpty()) {
-                Text("Belum ada baris riset untuk proyek ini.",
+                Text(Lang.tr("Belum ada baris riset untuk proyek ini."),
                     style = MaterialTheme.typography.bodySmall)
             } else {
                 // Tabel mobile geser horizontal.
@@ -475,7 +476,7 @@ fun ResearchSection(vm: AgentHubViewModel, note: (String) -> Unit) {
                                     status = store.recheck(project, r.source).first
                                     busy = false
                                 }
-                            }) { Text("Cek perubahan") }
+                            }) { Text(Lang.tr("Cek perubahan")) }
                         }
                     }
                 }

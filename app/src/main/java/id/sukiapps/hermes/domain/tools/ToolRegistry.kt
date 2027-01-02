@@ -124,7 +124,7 @@ class ToolRegistry(val specs: List<ToolSpec>) {
     companion object {
         /** Registry bawaan Hermes: hanya tool baca yang aman. */
         fun hermesDefault(): ToolRegistry = ToolRegistry(
-            listOf(
+            filterForEdition(listOf(
                 ToolSpec(
                     name = "web_fetch",
                     description = "Ambil isi halaman web publik sebagai teks bersitasi.",
@@ -287,6 +287,7 @@ class ToolRegistry(val specs: List<ToolSpec>) {
                     listOf(ToolParam("url", maxLength=2048), ToolParam("pattern", maxLength=200),
                            ToolParam("start_offset", ToolParamType.NUMBER, required=false, minValue=0.0),
                            ToolParam("max_hits", ToolParamType.NUMBER, required=false, minValue=1.0, maxValue=50.0))),
+                ToolSpec("hermes_self_status", "Introspeksi diri Hermes read-only: versi, perangkat, RAM, antrean prompt, jaringan agent, tool terpasang. Tanpa secret."),
                 ToolSpec("python_compile", "Compile-check kode Python tertanam (syntax saja, tanpa eksekusi).",
                     listOf(ToolParam("code", maxLength=60000))),
                 ToolSpec("python_analyze", "Analisa statis Python tertanam: import/fungsi/kelas/panggilan berisiko, tanpa eksekusi.",
@@ -295,6 +296,17 @@ class ToolRegistry(val specs: List<ToolSpec>) {
                     listOf(ToolParam("code", maxLength=60000),
                            ToolParam("max_seconds", ToolParamType.NUMBER, required=false, minValue=1.0, maxValue=600.0)),
                     sensitive=true, risk=ToolRisk.SENSITIVE),
+                ToolSpec("python_isolated_run", "Jalankan Python di proses Android terpisah (:python), crash tidak membunuh Hermes. WAJIB izin user.",
+                    listOf(ToolParam("code", maxLength=60000),
+                           ToolParam("max_seconds", ToolParamType.NUMBER, required=false, minValue=1.0, maxValue=600.0)),
+                    sensitive=true, risk=ToolRisk.SENSITIVE),
+                ToolSpec("wasm_run", "Jalankan modul WebAssembly kecil (base64) di sandbox Chicory tanpa host import/jaringan/file. WAJIB izin user.",
+                    listOf(ToolParam("module_base64", maxLength=200000),
+                           ToolParam("function", required=false, maxLength=100),
+                           ToolParam("args", required=false, maxLength=200)),
+                    sensitive=true, risk=ToolRisk.SENSITIVE),
+                ToolSpec("memory_search_local", "Cari memori lokal SQLite FTS5 + vektor lokal (cosine hash-ngram), tanpa jaringan.",
+                    listOf(ToolParam("query", maxLength=500))),
                 ToolSpec("repo_install", "Download+ekstrak repo GitHub/GitLab/Bitbucket/Codeberg atau ZIP publik ke sandbox, inventaris+analisa. WAJIB izin user; install script asing tidak dijalankan.",
                     listOf(ToolParam("url", maxLength=2048),
                            ToolParam("ref", required=false, maxLength=200)),
@@ -317,8 +329,9 @@ class ToolRegistry(val specs: List<ToolSpec>) {
                     listOf(ToolParam("name", maxLength=64),
                            ToolParam("args_json", required=false, maxLength=8000)),
                     sensitive=true, risk=ToolRisk.SENSITIVE),
-                ToolSpec("browser_extract", "Ekstrak judul/teks/tautan/tabel halaman web publik (browser otomatis anti-SSRF).",
-                    listOf(ToolParam("url", maxLength=2048))),
+                ToolSpec("browser_extract", "Ekstrak judul/teks/tautan/tabel halaman web publik (anti-SSRF). Hasil panjang dipaginasi: panggil lagi offset berikutnya, jangan anggap potongan sebagai utuh.",
+                    listOf(ToolParam("url", maxLength=2048),
+                        ToolParam("offset", type=ToolParamType.NUMBER, required=false, minValue=0.0, maxValue=500000.0))),
                 ToolSpec("self_upgrade_plan", "Susun rencana upgrade diri Hermes (file/tool, risiko, tes) untuk persetujuan user. Belum eksekusi.",
                     listOf(ToolParam("title", maxLength=200), ToolParam("kind", maxLength=20, description="LOCAL_TOOL|CONFIG|NATIVE_APK"),
                            ToolParam("files", required=false, maxLength=1000), ToolParam("risks", required=false, maxLength=1000),
@@ -390,13 +403,79 @@ class ToolRegistry(val specs: List<ToolSpec>) {
                     sensitive=true, risk=ToolRisk.WRITE)
 
 
-            )
+            ))
         )
+
+        /** Code89: end user tanpa upgrade diri/shell bebas/plugin/
+         *  multi-account/Lab. Developer semua tool. */
+        val DEVELOPER_ONLY = setOf(
+            "self_upgrade_plan","self_upgrade_execute",
+            "self_upgrade_status","self_upgrade_rollback",
+            "shell_run","account_list","account_switch","account_add",
+            "api_agent_add","isolated_site_add","design_brief",
+            "design_analyze","penpot_task","code_task","ui_test")
+        fun filterForEdition(
+            specs: List<ToolSpec>,
+            developer: Boolean =
+                id.sukiapps.hermes.domain.Edition.isDeveloper
+        ): List<ToolSpec> = if (developer) specs
+            else specs.filter { it.name !in DEVELOPER_ONLY &&
+                !it.name.startsWith("self_upgrade") }
+
+        /**
+         * Code89 analisa Nous: tool spec lazy per kategori — jangan
+         * kirim 99 spec tiap request (hemat konteks Vivo). Inti selalu
+         * ikut; kategori dipilih kata kunci prompt; cap 24 spec.
+         */
+        fun specsForPrompt(prompt: String,
+                           developer: Boolean): List<ToolSpec> {
+            val all = filterForEdition(hermesDefault().specs, developer)
+            val p = prompt.lowercase()
+            val core = setOf("hermes_self_status", "tool_list",
+                "memory_search", "memory_write", "file_read",
+                "observability_status", "web_search", "browser_extract",
+                "python_run") + if (developer) setOf(
+                "tool_install", "repo_install", "shell_run",
+                "self_upgrade_plan", "self_upgrade_execute",
+                "self_upgrade_status", "self_upgrade_rollback")
+                else emptySet()
+            val cats = listOf(
+                listOf("python", "kode", "code", "script", "shell",
+                    "terminal", "bug", "build", "gradle") to
+                    listOf("python", "shell", "code", "file_", "git"),
+                listOf("cari", "search", "web", "internet", "berita",
+                    "harga", "terbaru") to
+                    listOf("web", "search", "fetch", "browser"),
+                listOf("akun", "account", "agent", "cron", "jadwal",
+                    "jaringan") to
+                    listOf("account", "agent", "cron", "schedule"),
+                listOf("desain", "design", "ui", "gambar", "media",
+                    "video") to
+                    listOf("design", "media", "image", "penpot"),
+                listOf("sql", "database", "data", "tabel") to
+                    listOf("sql", "db_", "data"),
+                listOf("upgrade", "soul", "jiwa", "plugin") to
+                    listOf("self_upgrade", "soul", "plugin")
+            )
+            val wanted = cats.filter { (keys, _) ->
+                keys.any { it in p } }.flatMap { it.second }
+            val picked = all.filter { spec ->
+                spec.name in core ||
+                    wanted.any { spec.name.contains(it) } }
+            // Inti tidak boleh terpotong cap: urutkan core dulu.
+            val ordered = picked.sortedByDescending { it.name in core }
+            return (if (ordered.size < 6)
+                (all.filter { it.name in core } + all).distinctBy { it.name }
+                else ordered).take(32)
+        }
     }
 }
 
 /** Batas putaran tool dalam satu giliran chat — anti loop tak berujung. */
-class ToolLoopGuard(val maxRounds: Int = DEFAULT_MAX_ROUNDS) {
+class ToolLoopGuard(
+    val maxRounds: Int = DEFAULT_MAX_ROUNDS,
+    val reason: String = "tugas standar"
+) {
     private var rounds = 0
     val usedRounds: Int get() = rounds
     val remainingRounds: Int get() = (maxRounds - rounds).coerceAtLeast(0)
@@ -415,21 +494,53 @@ class ToolLoopGuard(val maxRounds: Int = DEFAULT_MAX_ROUNDS) {
         // v7.3: lama 4 untuk semua. Eksplorasi repo butuh
         // search -> info/readme -> tree/file beberapa kandidat,
         // jadi adaptif; sintesis final selalu di luar batas ini.
-        const val DEFAULT_MAX_ROUNDS = 500
-        const val REPO_EXPLORATION_MAX_ROUNDS = 500
+        const val DEFAULT_MAX_ROUNDS = 8
+        const val REPO_EXPLORATION_MAX_ROUNDS = 12
+        /** Batas keras anti-loop, berapa pun kompleksnya. */
+        const val HARD_MAX_ROUNDS = 32
 
-        fun maxRoundsForPrompt(prompt: String): Int {
+        /**
+         * Cap adaptif (koreksi Surya): menyesuaikan pertanyaan,
+         * konteks, antrean. Ringan cap kecil; berat/kompleks naik
+         * bertahap dengan alasan terlihat di UI progres; sintesis
+         * wajib setelah cap habis; batas keras HARD_MAX_ROUNDS.
+         */
+        fun planForPrompt(prompt: String,
+                          queueDepth: Int = 0,
+                          offline: Boolean = false): Pair<Int, String> {
             val p = prompt.lowercase()
-            val repoIntent = listOf(
-                "repo", "github", "gitlab", "bitbucket", "codeberg",
-                "a2a", "protokol", "sdk", "library", "open source"
-            ).any { it in p }
-            return if (repoIntent) REPO_EXPLORATION_MAX_ROUNDS
-            else DEFAULT_MAX_ROUNDS
+            var score = 0; val why = mutableListOf<String>()
+            if (prompt.length > 400) { score += 2; why += "prompt panjang" }
+            if (prompt.length > 1500) { score += 2; why += "konteks besar" }
+            val heavy = listOf("repo", "github", "analisa", "audit",
+                "riset", "bandingkan", "semua", "lengkap", "mendalam",
+                "arsitektur", "migrasi", "refactor", "debug")
+            val hits = heavy.count { it in p }
+            if (hits > 0) { score += hits * 2; why += "tugas berat" }
+            val steps = listOf("lalu", "kemudian", "setelah itu",
+                "dan juga", "sekalian").count { it in p }
+            if (steps > 0) { score += steps; why += "multi-langkah" }
+            if (queueDepth >= 3) { score -= 1; why += "antrean ramai" }
+            val cap = when {
+                score <= 0 -> 4
+                score <= 2 -> 8
+                score <= 5 -> 12
+                score <= 9 -> 20
+                else -> HARD_MAX_ROUNDS
+            }.coerceAtMost(if (offline) 8 else HARD_MAX_ROUNDS)
+                .coerceAtLeast(4)
+            return cap to (why.distinct().joinToString(", ")
+                .ifBlank { "tugas ringan" })
         }
 
-        fun forPrompt(prompt: String): ToolLoopGuard =
-            ToolLoopGuard(maxRoundsForPrompt(prompt))
+        fun maxRoundsForPrompt(prompt: String): Int =
+            planForPrompt(prompt).first
+
+        fun forPrompt(prompt: String,
+                      queueDepth: Int = 0): ToolLoopGuard {
+            val (cap, reason) = planForPrompt(prompt, queueDepth)
+            return ToolLoopGuard(cap, reason)
+        }
     }
 }
 
@@ -532,7 +643,8 @@ object ToolLoopPolicy {
  */
 fun summarizeToolResult(text: String, maxChars: Int = 5_000): String {
     if (text.length <= maxChars) return text
-    val marker = "\n…[hasil tool diringkas/dipotong pada $maxChars karakter]"
+    val marker = "\n…[hasil tool ${text.length} karakter diringkas ke $maxChars; " +
+        "untuk utuh panggil lagi dengan offset/pagination bila tool mendukung]"
     val budget = (maxChars - marker.length).coerceAtLeast(200)
     val head = text.take(budget * 45 / 100)
     val tail = text.takeLast(budget * 15 / 100)

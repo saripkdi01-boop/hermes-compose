@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.audit
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -173,11 +174,11 @@ fun PermissionGateDialog(gate: PermissionGate) {
                     OutlinedButton(
                         onClick = { gate.resolve(current, false, false) },
                         Modifier.weight(1f).height(48.dp)
-                    ) { Text("Tolak", maxLines = 1, softWrap = false) }
+                    ) { Text(Lang.tr("Tolak"), maxLines = 1, softWrap = false) }
                     Button(
                         onClick = { gate.resolve(current, true, sessionAllow) },
                         Modifier.weight(1f).height(48.dp)
-                    ) { Text("Izinkan", maxLines = 1, softWrap = false) }
+                    ) { Text(Lang.tr("Izinkan"), maxLines = 1, softWrap = false) }
                 }
             }
         },

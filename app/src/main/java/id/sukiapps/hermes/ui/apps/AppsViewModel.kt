@@ -36,6 +36,11 @@ class AppsViewModel @Inject constructor(
     @ApplicationContext private val ctx: Context
 ) : ViewModel() {
 
+    init {
+        // Code89: indeks file fisik lama agar tidak kosong palsu.
+        viewModelScope.launch(Dispatchers.IO) { repo.scanUnindexed(ctx) }
+    }
+
     private val _snackbar = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val snackbar: SharedFlow<String> = _snackbar
 
