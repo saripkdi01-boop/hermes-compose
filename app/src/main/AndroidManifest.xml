@@ -26,7 +26,7 @@
 
     <application
         android:name=".di.HermesApp"
-        android:label="Hermes Chat"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
@@ -47,13 +47,19 @@
              (tanpa dependensi). Hanya melayani direktori privat, read-only
              kecuali cam/ (tulis untuk EXTRA_OUTPUT kamera). -->
         <service
+            android:name=".data.runtime.PythonIsolatedService"
+            android:exported="false"
+            android:process=":python" />
+        <service
             android:name=".data.bridge.BridgeRealtimeService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <provider
             android:name=".ApkShareProvider"
-            android:authorities="id.sukiapps.hermes.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
+    <meta-data android:name="hermes.core.version" android:value="21.15-code89" />
+        <meta-data android:name="hermes.edition" android:value="${edition}" />
     </application>
 </manifest>

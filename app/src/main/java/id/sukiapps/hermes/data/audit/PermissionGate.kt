@@ -5,6 +5,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import id.sukiapps.hermes.data.agent.ActivityLogger
 import id.sukiapps.hermes.data.local.ApprovalRepository
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,8 +51,22 @@ class PermissionGate @Inject constructor(
     private val approvalNotifier: id.sukiapps.hermes.util.ApprovalNotifier
 ) {
     companion object {
-        /** Code80: izin tidak boleh menggantung selamanya. */
-        const val APPROVAL_TIMEOUT_MS: Long = 120_000L
+        /** Code87: default 15 menit (dulu 2 menit, terlalu pendek),
+         * dapat diatur 5/15/30/60 menit di Pengaturan > Notifikasi.
+         * Kedaluwarsa = ditolak tercatat audit + notifikasi, pekerjaan
+         * tidak dibunuh diam-diam. */
+        const val DEFAULT_TIMEOUT_MINUTES = 15
+        val TIMEOUT_OPTIONS = listOf(5, 15, 30, 60)
+        fun timeoutMinutes(ctx: Context): Int =
+            ctx.getSharedPreferences("permission_gate", Context.MODE_PRIVATE)
+                .getInt("approval_timeout_minutes", DEFAULT_TIMEOUT_MINUTES)
+                .takeIf { it in TIMEOUT_OPTIONS } ?: DEFAULT_TIMEOUT_MINUTES
+        fun setTimeoutMinutes(ctx: Context, minutes: Int) {
+            if (minutes in TIMEOUT_OPTIONS) {
+                ctx.getSharedPreferences("permission_gate", Context.MODE_PRIVATE)
+                    .edit().putInt("approval_timeout_minutes", minutes).apply()
+            }
+        }
     }
     private val mutex = Mutex()
     // Code80: "Izinkan untuk sesi ini" — kelas aksi baca yang sama
@@ -99,12 +114,38 @@ class PermissionGate @Inject constructor(
                     detail.lineSequence().firstOrNull().orEmpty()
                 )
             }
+            val timeoutMs = timeoutMinutes(ctx) * 60_000L
+            // Pengingat 2 menit sebelum kedaluwarsa.
+            val reminder = kotlinx.coroutines.CoroutineScope(
+                kotlinx.coroutines.Dispatchers.Default
+            ).launch {
+                kotlinx.coroutines.delay((timeoutMs - 120_000L).coerceAtLeast(1_000L))
+                if (!req.result.isCompleted) {
+                    runCatching {
+                        approvalNotifier.notifyPending(
+                            req.id, type.lowercase(),
+                            "$type — izin hampir kedaluwarsa",
+                            "Ketuk untuk memutuskan. Tanpa keputusan, aksi ditolak " +
+                                "dan tercatat, pekerjaan lain tetap jalan."
+                        )
+                    }
+                }
+            }
             val outcome = try {
-                withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { req.result.await() }
+                withTimeoutOrNull(timeoutMs) { req.result.await() }
                     ?: GateOutcome(granted = false, remember = false).also {
                         via = "timeout"
+                        runCatching {
+                            approvalNotifier.notifyPending(
+                                req.id, type.lowercase(),
+                                "$type — izin kedaluwarsa",
+                                "Aksi ditolak karena belum diputuskan. " +
+                                    "Minta lagi dari chat bila masih perlu."
+                            )
+                        }
                     }
             } finally {
+                reminder.cancel()
                 _pending.compareAndSet(req, null)
                 runCatching { approvalNotifier.cancel(req.id) }
             }

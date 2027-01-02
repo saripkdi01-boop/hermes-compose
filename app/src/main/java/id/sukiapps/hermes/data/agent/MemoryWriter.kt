@@ -49,7 +49,15 @@ class MemoryWriter @Inject constructor(
                 val facts = extractFacts(model, messages) ?: return@withContext
                 if (facts.isEmpty()) return@withContext
                 val existing = AgentFiles.read(ctx, AgentFiles.MEMORY)
-                val fresh = facts.filter { isFresh(it, existing) }.take(3)
+                // Kurasi anti-drift (analisa Nous): dedupe, cap, tolak
+                // fakta mirip secret/destruktif sebelum write-back.
+                val curated = id.sukiapps.hermes.domain.NousPatterns
+                    .curateMemory(facts)
+                    .filter { !id.sukiapps.hermes.domain.NousPatterns
+                        .isDestructive(it) }
+                    .filter { f -> listOf("password", "token",
+                        "api key", "secret").none { it in f.lowercase() } }
+                val fresh = curated.filter { isFresh(it, existing) }.take(3)
                 if (fresh.isEmpty()) return@withContext
                 val date = LocalDate.now().toString() // minSdk 30 ≥ API 26 OK
                 AgentFiles.appendMemory(

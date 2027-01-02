@@ -98,6 +98,12 @@ interface AppDao {
     @Query("SELECT * FROM artifacts WHERE id = :id")
     suspend fun artifactById(id: Long): ArtifactEntity?
 
+    @Query("SELECT * FROM artifacts WHERE path = :path LIMIT 1")
+    suspend fun artifactByPath(path: String): ArtifactEntity?
+
+    @Query("SELECT * FROM artifacts")
+    suspend fun allArtifactsOnce(): List<ArtifactEntity>
+
     @Query("DELETE FROM artifacts WHERE id = :id")
     suspend fun deleteArtifact(id: Long)
 

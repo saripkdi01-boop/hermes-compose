@@ -485,3 +485,83 @@ fun attachEmbeddings(
 ): List<id.sukiapps.hermes.domain.phase23.RagChunk> =
     if (embeddings.size != chunks.size) chunks
     else chunks.mapIndexed { i, c -> c.copy(embedding = embeddings[i]) }
+
+/**
+ * Code87: search native di Hermes (OkHttp -> DuckDuckGo HTML),
+ * tanpa Termux/SearXNG wajib hidup terus (hemat baterai).
+ * Cache memori 10 menit per query. Termux/SearXNG hanya fallback
+ * eksplisit bila dikonfigurasi user.
+ */
+private val nativeSearchCache =
+    java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<ResearchSource>>>()
+
+suspend fun SearchProvider.searchNative(
+    query: String
+): Result<List<ResearchSource>> {
+    val key = query.trim().lowercase()
+    nativeSearchCache[key]?.let { (at, cached) ->
+        if (System.currentTimeMillis() - at < 600_000L) {
+            return Result.success(cached)
+        }
+    }
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            val url = "https://html.duckduckgo.com/html/?q=" +
+                java.net.URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder().url(url)
+                .header("Accept", "text/html")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android) Hermes")
+                .build()
+            val html = OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS).build()
+                .newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("Search native HTTP ${resp.code}")
+                    resp.body?.string().orEmpty()
+                }
+            val results = parseDuckDuckGoHtml(html)
+            if (results.isEmpty()) error("Search native tidak menemukan hasil.")
+            nativeSearchCache[key] = System.currentTimeMillis() to results
+            results
+        }
+    }
+}
+
+fun parseDuckDuckGoHtml(html: String): List<ResearchSource> {
+    val out = mutableListOf<ResearchSource>()
+    val linkRegex = Regex(
+        """<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>""",
+        RegexOption.DOT_MATCHES_ALL
+    )
+    val snippetRegex = Regex(
+        """<a[^>]+class="result__snippet"[^>]*>(.*?)</a>""",
+        RegexOption.DOT_MATCHES_ALL
+    )
+    val snippets = snippetRegex.findAll(html).map { stripHtml(it.groupValues[1]) }.toList()
+    linkRegex.findAll(html).forEachIndexed { i, m ->
+        var href = m.groupValues[1].replace("&amp;", "&")
+        // DDG membungkus tujuan di parameter uddg.
+        val uddg = Regex("""[?&]uddg=([^&]+)""").find(href)?.groupValues?.get(1)
+        if (uddg != null) {
+            href = java.net.URLDecoder.decode(uddg, "UTF-8")
+        } else if (href.startsWith("//")) {
+            href = "https:$href"
+        }
+        if (WebFetchConnector.isPublicHttpUrl(href)) {
+            out.add(
+                ResearchSource(
+                    title = stripHtml(m.groupValues[2]).ifBlank { href },
+                    url = href,
+                    snippet = snippets.getOrElse(i) { "" }.take(400)
+                )
+            )
+        }
+    }
+    return out.take(12)
+}
+
+private fun stripHtml(s: String): String = s
+    .replace(Regex("<[^>]+>"), "")
+    .replace("&amp;", "&").replace("&quot;", "\"")
+    .replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">")
+    .replace(Regex("\\s+"), " ").trim()

@@ -1,4 +1,5 @@
 package id.sukiapps.hermes
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.border
 
@@ -62,6 +63,9 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +110,7 @@ import id.sukiapps.hermes.data.local.AppPrefs
 import id.sukiapps.hermes.data.local.ArtifactRepository
 import id.sukiapps.hermes.domain.Prefs
 import id.sukiapps.hermes.navigation.Nav
+import id.sukiapps.hermes.domain.Edition as HermesEdition
 import id.sukiapps.hermes.ui.adaptive.Adaptive
 import id.sukiapps.hermes.ui.agent.AgentScreen
 import id.sukiapps.hermes.ui.agent.AktivitasScreen
@@ -123,6 +128,8 @@ import id.sukiapps.hermes.ui.history.HistoryViewModel
 import id.sukiapps.hermes.ui.ide.IdeScreen
 import id.sukiapps.hermes.ui.kabar.KabarScreen
 import id.sukiapps.hermes.ui.multiagent.MultiAgentScreen
+import id.sukiapps.hermes.ui.network.AgentNetworkScreen
+import id.sukiapps.hermes.ui.code88.Code88Screen
 import id.sukiapps.hermes.ui.engine.EngineScreen
 import id.sukiapps.hermes.ui.keysetup.KeySetupScreen
 import id.sukiapps.hermes.ui.onboarding.OnboardingScreen
@@ -173,6 +180,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        id.sukiapps.hermes.domain.Language.init(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (intent?.getStringExtra("hermes_route") == "multiagent") {
             pendingMultiTab.value =
@@ -200,7 +208,14 @@ class MainActivity : ComponentActivity() {
                 "system" -> isSystemInDarkTheme()
                 else -> true
             }
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    if (id.sukiapps.hermes.domain.Language.isRtl)
+                        androidx.compose.ui.unit.LayoutDirection.Rtl
+                    else androidx.compose.ui.unit.LayoutDirection.Ltr
+            ) {
             HermesTheme(darkTheme = darkTheme) {
+                id.sukiapps.hermes.ui.splash.HermesSplashOverlay {
                 PermissionGateDialog(gate)
                 val lockNeeded = appPrefs.appLockEnabled && appPrefs.hasAppLockPin()
                 var unlocked by remember { mutableStateOf(false) }
@@ -244,6 +259,8 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                }
+            }
             }
         }
     }
@@ -422,7 +439,9 @@ private fun MainScreen(
                         onContinueTools = { chatVm.continueExploration() },
                         pendingApproval = pendingApproval,
                         onResolveApproval = { chatVm.resolveApproval(it) },
-                        onAppsOverflow = { showAppsMenu = true }
+                        onAppsOverflow = { showAppsMenu = true },
+                        onOpenApps = { selectTab(Nav.APPS) },
+                        onOpenNetwork = { innerNav.navigate(Nav.JARINGAN) }
                     )
                 }
             },
@@ -552,7 +571,7 @@ private fun MainScreen(
                 composable(Nav.NOTIFICATIONS) { NotificationScreen(onBack = { innerNav.popBackStack() }) }
                 composable(Nav.WALLET) { WalletScreen(onBack = { innerNav.popBackStack() }) }
                 composable(Nav.ARCHIVED) { ArchivedChatsScreen(onBack = { innerNav.popBackStack() }) }
-                composable(Nav.SOUL) { SoulScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.SOUL) { if (HermesEdition.isDeveloper) SoulScreen(onBack = { innerNav.popBackStack() }) else DeveloperOnlyScreen { innerNav.popBackStack() } }
                 composable(Nav.AGENT_HUB) {
                     AgentHubScreen(
                         onBack = { innerNav.popBackStack() },
@@ -560,7 +579,17 @@ private fun MainScreen(
                         onOpenSupport = { innerNav.navigate(Nav.SUPPORT) }
                     )
                 }
-                composable(Nav.ENGINE) { EngineScreen(onBack = { innerNav.popBackStack() }) }
+                composable(Nav.ENGINE) { if (HermesEdition.isDeveloper) EngineScreen(onBack = { innerNav.popBackStack() }) else DeveloperOnlyScreen { innerNav.popBackStack() } }
+                composable(Nav.JARINGAN) {
+                    if (HermesEdition.isDeveloper)
+                        AgentNetworkScreen(onBack = { innerNav.popBackStack() })
+                    else DeveloperOnlyScreen { innerNav.popBackStack() }
+                }
+                composable(Nav.CODE88) {
+                    if (HermesEdition.isDeveloper)
+                        Code88Screen(onBack = { innerNav.popBackStack() })
+                    else DeveloperOnlyScreen { innerNav.popBackStack() }
+                }
                 composable(Nav.SUPPORT) {
                     SupportScreen(onBack = { innerNav.popBackStack() })
                 }
@@ -623,7 +652,7 @@ private fun AppsOverflowDialog(
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Apps") },
+        title = { Text(Lang.tr("Apps")) },
         text = {
             Column {
                 Text(
@@ -645,7 +674,7 @@ private fun AppsOverflowDialog(
         confirmButton = {},
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = onDismiss) {
-                Text("Tutup")
+                Text(Lang.tr("Tutup"))
             }
         }
     )
@@ -674,6 +703,8 @@ private fun UniversalTopBar(
     onRetryTools: () -> Unit,
     onContinueTools: () -> Unit = {},
     onAppsOverflow: () -> Unit,
+    onOpenApps: () -> Unit = {},
+    onOpenNetwork: () -> Unit = {},
     pendingApproval: id.sukiapps.hermes.data.audit.GateRequest? = null,
     onResolveApproval: (Boolean) -> Unit = {}
 ) {
@@ -771,7 +802,7 @@ private fun UniversalTopBar(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     Icons.Filled.Edit,
-                                    contentDescription = "Edit profil",
+                                    contentDescription = Lang.tr("Edit profil"),
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(15.dp)
                                 )
@@ -810,7 +841,7 @@ private fun UniversalTopBar(
                                     )
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Ubah avatar", maxLines = 1) }
+                            ) { Text(Lang.tr("Ubah avatar"), maxLines = 1) }
                             androidx.compose.material3.OutlinedButton(
                                 onClick = {
                                     showProfileSheet = false
@@ -819,7 +850,7 @@ private fun UniversalTopBar(
                                     showEditName = true
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Edit nama", maxLines = 1) }
+                            ) { Text(Lang.tr("Edit nama"), maxLines = 1) }
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(
@@ -836,7 +867,7 @@ private fun UniversalTopBar(
                                     showProfileEdit = false
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Reset profil", maxLines = 1) }
+                            ) { Text(Lang.tr("Reset profil"), maxLines = 1) }
                             androidx.compose.material3.OutlinedButton(
                                 onClick = {
                                     showProfileSheet = false
@@ -844,10 +875,54 @@ private fun UniversalTopBar(
                                     onOpenAgent()
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Layar Agen", maxLines = 1) }
+                            ) { Text(Lang.tr("Layar Agen"), maxLines = 1) }
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
+                    // code87: Apps pindah ke profil; hierarki jelas,
+                    // tombol penuh agar teks tidak terpotong.
+                    Text(
+                        "Fitur",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            showProfileSheet = false
+                            showProfileEdit = false
+                            onOpenApps()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(Lang.tr("Apps — Artefak & Media"), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (HermesEdition.isDeveloper) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = {
+                            showProfileSheet = false
+                            showProfileEdit = false
+                            onOpenNetwork()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(Lang.tr("Jaringan Agent"), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                    }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Dukung & komunitas",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
                     SupportCard(
                         savedUrl = appPrefs.supportUrl,
                         telegramCommunityUrl = appPrefs.telegramCommunityUrl,
@@ -868,19 +943,19 @@ private fun UniversalTopBar(
                     onClick = {
                         showProfileSheet = false; showProfileEdit = false
                     }
-                ) { Text("Tutup") }
+                ) { Text(Lang.tr("Tutup")) }
             }
         )
     }
     if (showEditName) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showEditName = false },
-            title = { Text("Edit nama") },
+            title = { Text(Lang.tr("Edit nama")) },
             text = {
                 Column {
                     androidx.compose.material3.OutlinedTextField(
                         value = nameDraft, onValueChange = { nameDraft = it },
-                        label = { Text("Nama Hermes") }, singleLine = true
+                        label = { Text(Lang.tr("Nama Hermes")) }, singleLine = true
                     )
                     if (nameError.isNotBlank()) {
                         Text(nameError, color = MaterialTheme.colorScheme.error)
@@ -900,12 +975,12 @@ private fun UniversalTopBar(
                         profileRefresh++
                         showEditName = false
                     }
-                }) { Text("Simpan") }
+                }) { Text(Lang.tr("Simpan")) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { showEditName = false }
-                ) { Text("Batal") }
+                ) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -961,7 +1036,7 @@ private fun UniversalTopBar(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Menu,
-                        contentDescription = "Riwayat percakapan",
+                        contentDescription = Lang.tr("Riwayat percakapan"),
                         modifier = Modifier.size(HermesIcons.glyph),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1101,7 +1176,7 @@ private fun AgentAvatar(avatarPath: String, size: androidx.compose.ui.unit.Dp) {
     if (b != null) {
         Image(
             bitmap = b.asImageBitmap(),
-            contentDescription = "Avatar agen",
+            contentDescription = Lang.tr("Avatar agen"),
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(size)
@@ -1117,7 +1192,7 @@ private fun AgentAvatar(avatarPath: String, size: androidx.compose.ui.unit.Dp) {
         ) {
             Icon(
                 Icons.Filled.Person,
-                contentDescription = "Avatar agen",
+                contentDescription = Lang.tr("Avatar agen"),
                 tint = Color.White,
                 modifier = Modifier.size(size * 0.55f)
             )
@@ -1137,10 +1212,10 @@ private fun BottomNav(
     // Code77: kapsul aktif membungkus ikon+label utuh (sebelumnya hanya
     // di belakang ikon, label di luar, tab tepi kepotong kontainer).
     val items = listOf(
-        Triple(Nav.CHAT, Icons.Rounded.Chat, "Chat"),
-        Triple(Nav.KABAR, Icons.Rounded.Newspaper, "Kabar"),
-        Triple(Nav.IDE, Icons.Rounded.Lightbulb, "Ide"),
-        Triple(Nav.SASARAN, Icons.Rounded.Flag, "Sasaran"),
+        Triple(Nav.CHAT, Icons.Rounded.Chat, id.sukiapps.hermes.domain.Language.t("Chat","Chat")),
+        Triple(Nav.KABAR, Icons.Rounded.Newspaper, id.sukiapps.hermes.domain.Language.t("Kabar","News","समाचार")),
+        Triple(Nav.IDE, Icons.Rounded.Lightbulb, id.sukiapps.hermes.domain.Language.t("Ide","Ideas","विचार")),
+        Triple(Nav.SASARAN, Icons.Rounded.Flag, id.sukiapps.hermes.domain.Language.t("Sasaran","Goals","लक्ष्य")),
         Triple(Nav.APPS, Icons.Rounded.GridView, "Apps")
     )
     Box(
@@ -1151,7 +1226,7 @@ private fun BottomNav(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp)
+                .height(58.dp)
                 .shadow(2.dp, RoundedCornerShape(28.dp), clip = false)
                 .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
@@ -1174,7 +1249,7 @@ private fun BottomNav(
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 5.dp)
-                        .height(54.dp)
+                        .height(44.dp)
                         .clip(RoundedCornerShape(27.dp))
                         .background(
                             if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
@@ -1192,22 +1267,24 @@ private fun BottomNav(
                         tint = if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.height(HermesIcons.navIconLabelGap))
-                    Text(
-                        label,
-                        fontSize = HermesIcons.navLabelSize,
-                        letterSpacing = HermesIcons.navLabelSpacing,
-                        fontWeight = if (selected)
-                            androidx.compose.ui.text.font.FontWeight.SemiBold
-                        else androidx.compose.ui.text.font.FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    // Code89: ikon saja, label tetap contentDescription.
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DeveloperOnlyScreen(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center) {
+        Text(Lang.tr("Fitur edisi Developer"),
+            style = MaterialTheme.typography.titleLarge)
+        Text(Lang.tr("Di edisi End User fitur ini tidak tersedia. ") +
+            "Paketmu sudah jadi, tidak perlu dioprek.",
+            style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onBack) { Text(Lang.tr("Kembali")) }
     }
 }
 
