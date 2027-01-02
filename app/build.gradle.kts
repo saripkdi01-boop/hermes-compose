@@ -9,6 +9,7 @@ plugins {
 }
 
 import java.util.Base64
+import java.util.Properties
 // Brand PNG disimpan sebagai teks base64 (app/brand-assets/**/*.png.b64)
 // agar snapshot repo teks bisa membawanya; task ini decode persis byte
 // aslinya ke generated res sebelum resource diproses.
@@ -60,8 +61,9 @@ android {
         targetSdk = 36
         // Label produk Hermes v8; versionCode harus di atas repo publik
         // main (20.2/code66) agar APK bisa menimpa versi di HP Suki.
-        versionCode = 85
-        versionName = "21.11"
+        versionCode = 90
+        versionName = "21.15"
+        manifestPlaceholders["appLabel"] = "Hermes Agent"
         // Chaquopy CPython 3.12: hanya ABI 64-bit.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -69,6 +71,28 @@ android {
     // memuat 4 ABI (~41 MB). Play AAB memisah otomatis; split ini
     // membuat APK sideload arm64 jauh lebih kecil. Universal tetap
     // dibuat untuk emulator x86.
+    flavorDimensions += "side"
+    productFlavors {
+        create("user") {
+            dimension = "side"
+            versionCode = 90
+            versionName = "21.15"
+            manifestPlaceholders["appLabel"] = "Hermes Agent"
+            manifestPlaceholders["edition"] = "user"
+            buildConfigField("boolean", "IS_DEVELOPER", "false")
+            buildConfigField("String", "EDITION", "\"user\"")
+        }
+        create("dev") {
+            dimension = "side"
+            applicationIdSuffix = ".dev"
+            versionCode = 90
+            versionName = "21.16-dev"
+            manifestPlaceholders["appLabel"] = "Hermes Dev"
+            manifestPlaceholders["edition"] = "dev"
+            buildConfigField("boolean", "IS_DEVELOPER", "true")
+            buildConfigField("String", "EDITION", "\"dev\"")
+        }
+    }
     splits {
         abi {
             isEnable = true
@@ -84,11 +108,14 @@ android {
             // saling menimpa. Bila file tidak ada (CI/mesin lain),
             // Gradle memakai debug keystore bawaan lingkungan.
             val persistent = file("${rootProject.projectDir}/../hermes-signing/hermes-debug.keystore")
-            if (persistent.exists()) {
+            val propsFile = file("${rootProject.projectDir}/../hermes-signing/signing.properties")
+            if (persistent.exists() && propsFile.exists()) {
+                val props = Properties()
+                propsFile.inputStream().use { props.load(it) }
                 storeFile = persistent
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
             }
         }
     }
@@ -102,6 +129,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+    buildFeatures { buildConfig = true }
+    testOptions {
+        unitTests.all {
+            it.maxHeapSize = "768m"
+            it.maxParallelForks = 1
         }
     }
     compileOptions {
@@ -118,6 +152,10 @@ android {
     }
 }
 dependencies {
+    // Code87: Go service aktif di APK (gomobile AAR, libgojni arm64).
+    implementation(files("libs/hermes-go.aar"))
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("com.dylibso.chicory:runtime:1.3.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // AndroidX core
     implementation(libs.androidx.core.ktx)
@@ -149,6 +187,10 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.kotlinx)
     implementation(libs.okhttp)
+    // Tor tertanam (Guardian Project, BSD-3) + Terminal Termux (Apache-2.0
+    // library; app GPL-3.0) — disetujui Surya 2027-01-02 22:00 WITA.
+    implementation("info.guardianproject:tor-android:0.4.9.18.1")
+    implementation("com.termux.termux-app:terminal-view:0.118.0")
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
