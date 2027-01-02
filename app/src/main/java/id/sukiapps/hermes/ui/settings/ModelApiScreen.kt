@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -80,7 +83,7 @@ fun ModelApiScreen(
     }
 
     SettingsScaffold(
-        title = "Model & API",
+        title = Lang.tr("Model & API"),
         onBack = onBack,
         snackbarHostState = snack
     ) { pad ->
@@ -103,7 +106,7 @@ fun ModelApiScreen(
                 }
 
                 // ---- Model AI ----
-                SectionLabel("Model AI")
+                SectionLabel("Model Online (jerouter)")
                 SettingsCard {
                     Column(Modifier.padding(16.dp)) {
                         Row(
@@ -126,7 +129,7 @@ fun ModelApiScreen(
                             }
                             Icon(
                                 Icons.Filled.ArrowDropDown,
-                                contentDescription = "Pilih model"
+                                contentDescription = Lang.tr("Pilih model")
                             )
                         }
                         if (showModelPicker) {
@@ -164,31 +167,127 @@ fun ModelApiScreen(
                     }
                 }
 
-                // ---- Parameter Generasi ----
-                SectionLabel("Parameter Generasi")
+                // ---- Otak offline: bergandengan jerouter (utama) ----
+                SectionLabel("Otak Offline (di HP)")
+                id.sukiapps.hermes.ui.code88.OfflineCatalog()
+                Spacer(Modifier.height(10.dp))
+                id.sukiapps.hermes.ui.code88.SearxCard()
+                Spacer(Modifier.height(10.dp))
+                id.sukiapps.hermes.ui.code88.TorTerminalCard()
+
+                // ---- Parameter Generasi: 4 tingkat + reasoning effort
+                // (code89 item 33+34; slider hanya mode lanjut Developer)
+                SectionLabel(Lang.tr("Parameter Generasi"))
                 SettingsCard {
                     Column(Modifier.padding(16.dp)) {
+                        val genCtx = androidx.compose.ui.platform
+                            .LocalContext.current
+                        var effort by remember {
+                            mutableStateOf(genCtx.getSharedPreferences(
+                                "hermes_gen", android.content.Context
+                                    .MODE_PRIVATE)
+                                .getString("reasoning_effort", "ultra")
+                                ?: "ultra") }
+                        var level by remember {
+                            mutableStateOf(genCtx.getSharedPreferences(
+                                "hermes_gen", android.content.Context
+                                    .MODE_PRIVATE)
+                                .getString("gen_level", "ultra") ?: "ultra") }
+                        fun saveGen() {
+                            genCtx.getSharedPreferences("hermes_gen",
+                                android.content.Context.MODE_PRIVATE).edit()
+                                .putString("reasoning_effort", effort)
+                                .putString("gen_level", level).apply()
+                        }
+                        Text(Lang.tr("Tingkat generasi"),
+                            style = MaterialTheme.typography.titleSmall)
+                        Row(horizontalArrangement =
+                            Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "minim" to "Minim", "sedang" to "Sedang",
+                                "max" to "Max", "ultra" to "Ultra Max"
+                            ).forEach { (id, label) ->
+                                FilterChip(
+                                    selected = level == id,
+                                    onClick = {
+                                        level = id
+                                        when (id) {
+                                            "minim" -> { vm.setTemperature(0.3f)
+                                                vm.setTopP(0.85f)
+                                                vm.setMaxTokens(1024)
+                                                effort = "minimal" }
+                                            "sedang" -> { vm.setTemperature(0.7f)
+                                                vm.setTopP(0.95f)
+                                                vm.setMaxTokens(4096)
+                                                effort = "medium" }
+                                            "max" -> { vm.setTemperature(0.9f)
+                                                vm.setTopP(0.97f)
+                                                vm.setMaxTokens(8192)
+                                                effort = "high" }
+                                            else -> { vm.setTemperature(1.0f)
+                                                vm.setTopP(1.0f)
+                                                vm.setMaxTokens(0)
+                                                effort = "ultra" }
+                                        }
+                                        saveGen()
+                                    },
+                                    label = { Text(Lang.tr(label)) })
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(Lang.tr("Reasoning effort"),
+                            style = MaterialTheme.typography.titleSmall)
+                        @OptIn(androidx.compose.foundation.layout
+                            .ExperimentalLayoutApi::class)
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement =
+                                Arrangement.spacedBy(6.dp)) {
+                            listOf("disable", "minimal", "low", "medium",
+                                "high", "xhigh", "max", "ultra")
+                                .forEach { e ->
+                                    FilterChip(
+                                        selected = effort == e,
+                                        onClick = { effort = e; saveGen() },
+                                        label = { Text(
+                                            if (e == "ultra" &&
+                                                effort == "ultra")
+                                                "ultra · sedang dipakai"
+                                            else e) })
+                                }
+                        }
+                        if (id.sukiapps.hermes.domain.Edition.isDeveloper) {
+                            var advanced by remember {
+                                mutableStateOf(false) }
+                            Row(verticalAlignment =
+                                Alignment.CenterVertically) {
+                                Text(Lang.tr("Mode lanjut (slider)"),
+                                    Modifier.weight(1f))
+                                Switch(advanced, { advanced = it })
+                            }
+                            if (advanced) {
                         SliderRow(
-                            label = "Temperature",
+                            label = Lang.tr("Temperature"),
                             valueText = String.format("%.2f", state.temperature),
                             value = state.temperature,
                             range = 0f..2f,
                             onChange = vm::setTemperature
                         )
                         SliderRow(
-                            label = "Top-P",
+                            label = Lang.tr("Top-P"),
                             valueText = String.format("%.2f", state.topP),
                             value = state.topP,
                             range = 0f..1f,
                             onChange = vm::setTopP
                         )
                         SliderRow(
-                            label = "Max Tokens (0 = otomatis)",
+                            label = Lang.tr("Max Tokens (0 = otomatis)"),
                             valueText = state.maxTokens.toString(),
                             value = state.maxTokens.toFloat(),
                             range = 0f..8192f,
                             onChange = { vm.setMaxTokens(it.toInt()) }
                         )
+                            }
+                        }
                     }
                 }
 
@@ -199,7 +298,7 @@ fun ModelApiScreen(
                         OutlinedTextField(
                             value = state.persona,
                             onValueChange = vm::setPersona,
-                            label = { Text("System prompt aktif") },
+                            label = { Text(Lang.tr("System prompt aktif")) },
                             modifier = Modifier.fillMaxWidth(),
                             minLines = 2,
                             maxLines = 6
@@ -227,7 +326,7 @@ fun ModelApiScreen(
                                 IconButton(onClick = { vm.deletePreset(p) }) {
                                     Icon(
                                         Icons.Filled.Delete,
-                                        contentDescription = "Hapus preset"
+                                        contentDescription = Lang.tr("Hapus preset")
                                     )
                                 }
                             }
@@ -238,7 +337,7 @@ fun ModelApiScreen(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Simpan persona saat ini sebagai preset")
+                            Text(Lang.tr("Simpan persona saat ini sebagai preset"))
                         }
                     }
                 }
@@ -250,7 +349,7 @@ fun ModelApiScreen(
                         OutlinedTextField(
                             value = baseUrlEdit,
                             onValueChange = { baseUrlEdit = it },
-                            label = { Text("Base URL") },
+                            label = { Text(Lang.tr("Base URL")) },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -259,11 +358,11 @@ fun ModelApiScreen(
                             Button(
                                 onClick = { vm.setBaseUrl(baseUrlEdit) },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Simpan") }
+                            ) { Text(Lang.tr("Simpan")) }
                             OutlinedButton(onClick = {
                                 vm.resetBaseUrl()
                                 baseUrlEdit = Prefs.DEFAULT_BASE
-                            }) { Text("Reset") }
+                            }) { Text(Lang.tr("Reset")) }
                         }
                     }
                 }
@@ -278,14 +377,14 @@ fun ModelApiScreen(
                         Button(
                             onClick = { vm.doBackup() },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Buat backup sekarang") }
+                        ) { Text(Lang.tr("Buat backup sekarang")) }
                         OutlinedButton(
                             onClick = {
                                 backups = vm.listBackups()
                                 showBackups = true
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Restore dari backup…") }
+                        ) { Text(Lang.tr("Restore dari backup…")) }
                         if (state.busyMessage != null) {
                             Text(
                                 state.busyMessage!!,
@@ -306,7 +405,7 @@ fun ModelApiScreen(
                         OutlinedButton(
                             onClick = onOpenKeySetup,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Ganti API key…") }
+                        ) { Text(Lang.tr("Ganti API key…")) }
                         OutlinedButton(
                             onClick = { confirmClearKey = true },
                             modifier = Modifier.fillMaxWidth()
@@ -332,7 +431,7 @@ fun ModelApiScreen(
                         OutlinedButton(
                             onClick = onOpenSoul,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Buka Jiwa Hermes…") }
+                        ) { Text(Lang.tr("Buka Jiwa Hermes…")) }
                     }
                 }
 
@@ -349,7 +448,7 @@ fun ModelApiScreen(
                         OutlinedButton(
                             onClick = onOpenAudit,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Buka Riwayat Izin…") }
+                        ) { Text(Lang.tr("Buka Riwayat Izin…")) }
                     }
                 }
             }
@@ -360,20 +459,20 @@ fun ModelApiScreen(
     if (showPresetDialog) {
         AlertDialog(
             onDismissRequest = { showPresetDialog = false },
-            title = { Text("Preset baru") },
+            title = { Text(Lang.tr("Preset baru")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextField(
                         value = presetName,
                         onValueChange = { presetName = it },
-                        label = { Text("Nama preset") },
+                        label = { Text(Lang.tr("Nama preset")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     TextField(
                         value = presetText,
                         onValueChange = { presetText = it },
-                        label = { Text("Isi system prompt") },
+                        label = { Text(Lang.tr("Isi system prompt")) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 3,
                         maxLines = 8
@@ -386,10 +485,10 @@ fun ModelApiScreen(
                     presetName = ""
                     presetText = ""
                     showPresetDialog = false
-                }) { Text("Simpan") }
+                }) { Text(Lang.tr("Simpan")) }
             },
             dismissButton = {
-                TextButton(onClick = { showPresetDialog = false }) { Text("Batal") }
+                TextButton(onClick = { showPresetDialog = false }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -398,11 +497,11 @@ fun ModelApiScreen(
     if (showBackups) {
         AlertDialog(
             onDismissRequest = { showBackups = false },
-            title = { Text("Pilih backup") },
+            title = { Text(Lang.tr("Pilih backup")) },
             text = {
                 Column {
                     if (backups.isEmpty()) {
-                        Text("Belum ada file backup.")
+                        Text(Lang.tr("Belum ada file backup."))
                     } else {
                         backups.forEach { f ->
                             TextButton(
@@ -425,7 +524,7 @@ fun ModelApiScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showBackups = false }) { Text("Tutup") }
+                TextButton(onClick = { showBackups = false }) { Text(Lang.tr("Tutup")) }
             }
         )
     }
@@ -434,18 +533,18 @@ fun ModelApiScreen(
     if (confirmClearKey) {
         AlertDialog(
             onDismissRequest = { confirmClearKey = false },
-            title = { Text("Hapus API key?") },
+            title = { Text(Lang.tr("Hapus API key?")) },
             text = {
-                Text("Kamu harus memasukkan API key baru untuk memakai aplikasi.")
+                Text(Lang.tr("Kamu harus memasukkan API key baru untuk memakai aplikasi."))
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearKey = false
                     vm.clearKey(onOpenKeySetup)
-                }) { Text("Hapus") }
+                }) { Text(Lang.tr("Hapus")) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClearKey = false }) { Text("Batal") }
+                TextButton(onClick = { confirmClearKey = false }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -454,7 +553,7 @@ fun ModelApiScreen(
     if (restartNeeded) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Restore berhasil") },
+            title = { Text(Lang.tr("Restore berhasil")) },
             text = {
                 Text(
                     "Tutup dan buka ulang aplikasi agar data yang di-restore " +
@@ -462,7 +561,7 @@ fun ModelApiScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { restartNeeded = false }) { Text("Mengerti") }
+                TextButton(onClick = { restartNeeded = false }) { Text(Lang.tr("Mengerti")) }
             }
         )
     }

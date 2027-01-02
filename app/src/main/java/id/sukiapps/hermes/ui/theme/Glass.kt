@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.theme
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.provider.Settings
 import androidx.compose.animation.core.Spring
@@ -174,7 +175,7 @@ fun HermesStoryReveal(index: Int = 0, content: @Composable () -> Unit) {
             dampingRatio = Spring.DampingRatioLowBouncy,
             stiffness = Spring.StiffnessMediumLow
         ),
-        label = "storyReveal"
+        label = Lang.tr("storyReveal")
     )
     Box(
         Modifier.graphicsLayer {

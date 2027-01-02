@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -26,13 +27,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -65,11 +79,22 @@ fun ReferralScreen(
     var input by remember { mutableStateOf("") }
     var inputError by remember { mutableStateOf<String?>(null) }
     var redeemed by remember { mutableStateOf(vm.prefs.redeemedCode) }
+    var entered by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    LaunchedEffect(copied) {
+        if (copied) { kotlinx.coroutines.delay(1600); copied = false }
+    }
+    val codeScale by animateFloatAsState(
+        targetValue = if (copied) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 300f),
+        label = Lang.tr("codeScale"))
 
     val copyCode = {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Kode referral Hermes", code))
-        Toast.makeText(ctx, "Kode disalin.", Toast.LENGTH_SHORT).show()
+        cm.setPrimaryClip(ClipData.newPlainText(Lang.tr("Kode referral Hermes"), code))
+        copied = true
+        Toast.makeText(ctx, "Kode disalin ✓", Toast.LENGTH_SHORT).show()
     }
     val shareCode = {
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -82,7 +107,7 @@ fun ReferralScreen(
         ctx.startActivity(Intent.createChooser(send, "Bagikan kode referral"))
     }
 
-    SettingsScaffold(title = "Kode referal", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Kode referal"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -90,19 +115,48 @@ fun ReferralScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             SettingsColumn {
-                // ---- Kode sendiri ----
-                SectionLabel("Kode referral Anda")
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(id.sukiapps.hermes.domain.Language.t("Kode Referral","Referral Code","रेफरल कोड"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center)
+                    Text(Lang.tr("Ajak teman pakai Hermes, kode kamu di bawah."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center)
+                }
+                AnimatedVisibility(visible = entered,
+                    enter = fadeIn() + slideInVertically { it / 3 } +
+                        scaleIn(initialScale = 0.94f)) {
                 SettingsCard {
                     Column(
-                        Modifier.padding(20.dp),
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Brush.linearGradient(listOf(
+                                MaterialTheme.colorScheme.primary
+                                    .copy(alpha = 0.20f),
+                                MaterialTheme.colorScheme.surface)))
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Text(Lang.tr("🎁 KODE KAMU"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             text = code,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 28.sp,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 3.sp,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.scale(codeScale)
                         )
                         Spacer(Modifier.height(16.dp))
                         Row(
@@ -114,17 +168,18 @@ fun ReferralScreen(
                                     contentDescription = null
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text("Salin")
+                                Text(if (copied) "Tersalin ✓" else "Salin")
                             }
                             Button(onClick = shareCode) {
                                 Icon(Icons.Filled.Share, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Bagikan")
+                                Text(Lang.tr("Bagikan"))
                             }
                         }
                     }
                 }
 
+                }
                 // ---- Tukarkan kode ----
                 SectionLabel("Tukarkan kode")
                 SettingsCard {
@@ -143,7 +198,7 @@ fun ReferralScreen(
                                 input = it
                                 inputError = null
                             },
-                            label = { Text("Kode referral teman") },
+                            label = { Text(Lang.tr("Kode referral teman")) },
                             isError = inputError != null,
                             supportingText = inputError?.let { { Text(it) } },
                             singleLine = true,
@@ -168,7 +223,7 @@ fun ReferralScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Tukarkan") }
+                        ) { Text(Lang.tr("Tukarkan")) }
                     }
                 }
                 Text(

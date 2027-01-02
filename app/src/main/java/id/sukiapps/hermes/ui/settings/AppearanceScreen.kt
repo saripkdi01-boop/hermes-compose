@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,7 +49,7 @@ fun AppearanceScreen(
         "light" to "Terang",
         "system" to "Ikuti sistem"
     )
-    SettingsScaffold(title = "Tampilan", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Tampilan"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

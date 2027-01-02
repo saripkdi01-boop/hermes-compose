@@ -145,7 +145,7 @@ pub fn sync_decrypt(payload: &str, secret: &str) -> Result<String, String> {
 }
 
 pub fn core_version() -> &'static str {
-    "hermes-core 21.9-code83 (rust)"
+    "hermes-core 21.13-code87 (rust)"
 }
 
 // ---------- JNI (Kotlin: HermesCoreNative) ----------
@@ -429,6 +429,23 @@ mod jni_bridge {
             Ok(v) => to_jstring(&mut env, &v),
             Err(_) => std::ptr::null_mut(),
         }
+    }
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativePromptQueueClassify(
+        mut env: JNIEnv,
+        _class: JClass,
+        text: JString,
+    ) -> jint {
+        prompt_queue_classify(&from_jstring(&mut env, &text))
+    }
+    #[no_mangle]
+    pub extern "system" fn Java_id_sukiapps_hermes_domain_core_HermesCoreNative_nativePromptQueueCanTransition(
+        _env: JNIEnv,
+        _class: JClass,
+        from: jint,
+        to: jint,
+    ) -> jboolean {
+        prompt_queue_can_transition(from, to) as jboolean
     }
 }
 
@@ -1073,5 +1090,101 @@ mod tests84 {
         assert_eq!(1, shell_stage_risk("mv"));
         assert_eq!(2, shell_stage_risk("rm"));
         assert_eq!(2, shell_stage_risk("curl"));
+    }
+}
+
+// Code86: antrean/sela prompt. Rust hanya klasifikasi + validasi transisi;
+// Kotlin memiliki file durable, lifecycle, PermissionGate, dan eksekusi.
+// Kind: 0 NORMAL, 1 CONTEXT, 2 CORRECTION, 3 PRIORITY, 4 STOP.
+// Status: 0 QUEUED, 1 RUNNING, 2 STEERING, 3 WAITING_APPROVAL,
+// 4 PAUSED, 5 CANCELLED, 6 FAILED, 7 COMPLETED.
+pub fn prompt_queue_classify(text: &str) -> i32 {
+    let t = text.trim().to_lowercase();
+    if t.is_empty() {
+        return 0;
+    }
+    let stop = [
+        "berhenti", "stop", "batalkan tugas", "cancel task", "hentikan",
+        "udah stop", "stop dulu",
+    ];
+    if stop.iter().any(|p| {
+        t == *p || t.starts_with(&format!("{p} ")) || t.starts_with(&format!("{p},"))
+    }) {
+        return 4;
+    }
+    let priority = [
+        "prioritas", "urgent", "mendesak", "dahulukan", "kerjakan dulu",
+        "segera", "penting banget",
+    ];
+    if priority.iter().any(|p| t.contains(p)) {
+        return 3;
+    }
+    let correction = [
+        "koreksi", "sela", "ralat", "bukan begitu", "bukan itu",
+        "ubah arah", "ganti jadi", "jangan ", "seharusnya", "maksudku",
+        "maksud saya", "tunggu dulu", "sebentar, ",
+    ];
+    if correction
+        .iter()
+        .any(|p| t.starts_with(p) || t.contains(&format!(" {p}")))
+    {
+        return 2;
+    }
+    let context = [
+        "tambahan konteks", "konteks tambahan", "catatan:", "info tambahan",
+        "sebagai konteks", "fyi",
+    ];
+    if context.iter().any(|p| t.starts_with(p) || t.contains(p)) {
+        return 1;
+    }
+    0
+}
+
+pub fn prompt_queue_can_transition(from: i32, to: i32) -> bool {
+    if from == to {
+        return (0..=7).contains(&from);
+    }
+    match from {
+        0 => matches!(to, 1 | 2 | 4 | 5 | 6),
+        2 => matches!(to, 1 | 0 | 4 | 5 | 6),
+        1 => matches!(to, 3 | 4 | 5 | 6 | 7 | 0),
+        3 => matches!(to, 1 | 4 | 5 | 6),
+        4 => matches!(to, 0 | 2 | 1 | 5 | 6),
+        _ => false,
+    }
+}
+
+/// Kunci ordering stabil: steering, prioritas, FIFO. Nilai lebih besar
+/// didahulukan untuk dua komponen pertama; seq ditangani pemanggil ASC.
+pub fn prompt_queue_rank(status: i32, priority: i32) -> i32 {
+    (if status == 2 { 1_000 } else { 0 }) + priority.clamp(0, 100)
+}
+
+#[cfg(test)]
+mod tests86 {
+    use super::*;
+    #[test]
+    fn prompt_queue_klasifikasi_paritas() {
+        assert_eq!(4, prompt_queue_classify("berhenti sekarang"));
+        assert_eq!(4, prompt_queue_classify("stop"));
+        assert_eq!(3, prompt_queue_classify("prioritas: kerjakan ini"));
+        assert_eq!(2, prompt_queue_classify("koreksi, bukan begitu"));
+        assert_eq!(2, prompt_queue_classify("jangan pakai cara lama"));
+        assert_eq!(1, prompt_queue_classify("tambahan konteks: HP Vivo"));
+        assert_eq!(0, prompt_queue_classify("buatkan ringkasan"));
+        assert_eq!(0, prompt_queue_classify(""));
+    }
+    #[test]
+    fn prompt_queue_transisi_terminal_dan_checkpoint() {
+        assert!(prompt_queue_can_transition(0, 1));
+        assert!(prompt_queue_can_transition(2, 1));
+        assert!(prompt_queue_can_transition(1, 3));
+        assert!(prompt_queue_can_transition(3, 1));
+        assert!(prompt_queue_can_transition(1, 4));
+        assert!(prompt_queue_can_transition(4, 0));
+        assert!(!prompt_queue_can_transition(7, 1));
+        assert!(!prompt_queue_can_transition(5, 0));
+        assert!(!prompt_queue_can_transition(0, 7));
+        assert!(prompt_queue_rank(2, 0) > prompt_queue_rank(0, 100));
     }
 }

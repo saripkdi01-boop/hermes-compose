@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Intent
 import android.net.Uri
@@ -70,7 +71,7 @@ private val FAQS = listOf(
 @Composable
 fun HelpScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    SettingsScaffold(title = "Bantuan & dukungan", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Bantuan & dukungan"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -104,7 +105,7 @@ fun HelpScreen(onBack: () -> Unit) {
                 ) {
                     Icon(Icons.Filled.OpenInBrowser, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Kunjungi sukiapps.web.id")
+                    Text(Lang.tr("Kunjungi sukiapps.web.id"))
                 }
                 Spacer(Modifier.height(8.dp))
             }

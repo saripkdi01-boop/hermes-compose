@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.ide
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -105,29 +106,39 @@ fun IdeScreen(
                     .padding(pad)
                     .fillMaxSize()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Ide",
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.weight(1f)
-                    )
+                // Code89 item 20: header center sticky pola Kabar.
+                Box(modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 6.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = id.sukiapps.hermes.domain.Language.t("Ide","Ideas","विचार"),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Text(
+                            text = if (ideas.isEmpty())
+                                "Tulis \"ide: …\" di chat, ide masuk sini"
+                            else "${ideas.size} ide tersimpan · sinkron chat",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                     IconButton(
                         onClick = { showAdd = true },
-                        modifier = Modifier
-                            .size(48.dp)
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Icon(
                             Icons.Rounded.Add,
-                            contentDescription = "Tambah ide",
+                            contentDescription = Lang.tr("Tambah ide"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -144,11 +155,11 @@ fun IdeScreen(
                             strokeWidth = 2.dp
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Membuat ide…")
+                        Text(Lang.tr("Membuat ide…"))
                     } else {
                         Icon(androidx.compose.material.icons.Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Buat dari obrolan", fontWeight = FontWeight.SemiBold)
+                        Text(Lang.tr("Buat dari obrolan"), fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -158,9 +169,9 @@ fun IdeScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         id.sukiapps.hermes.ui.theme.HermesEmptyState(
-                            title = "Belum ada ide",
-                            message = "Tangkap ide pertama Kapten, atau minta Hermes menggali dari obrolan.",
-                            actionLabel = "Buat ide",
+                            title = Lang.tr("Belum ada ide"),
+                            message = Lang.tr("Tangkap ide pertama Kapten, atau minta Hermes menggali dari obrolan."),
+                            actionLabel = Lang.tr("Buat ide"),
                             onAction = { showAdd = true },
                             icon = androidx.compose.material.icons.Icons.Rounded.Lightbulb
                         )
@@ -272,7 +283,7 @@ private fun IdeaDetail(
             IconButton(onClick = { confirmDelete = true }) {
                 Icon(
                     Icons.Rounded.Delete,
-                    contentDescription = "Hapus ide",
+                    contentDescription = Lang.tr("Hapus ide"),
                     tint = AppDanger
                 )
             }
@@ -289,7 +300,7 @@ private fun IdeaDetail(
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Jalankan sekarang")
+            Text(Lang.tr("Jalankan sekarang"))
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
@@ -297,23 +308,23 @@ private fun IdeaDetail(
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Kirim ke chat")
+            Text(Lang.tr("Kirim ke chat"))
         }
     }
 
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Hapus ide?") },
+            title = { Text(Lang.tr("Hapus ide?")) },
             text = { Text("Ide \"${idea.title}\" akan dihapus permanen.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     onDelete()
-                }) { Text("Hapus", color = AppDanger) }
+                }) { Text(Lang.tr("Hapus"), color = AppDanger) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("Batal") }
+                TextButton(onClick = { confirmDelete = false }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -325,20 +336,20 @@ private fun AddIdeaDialog(onDismiss: () -> Unit, onSave: (String, String) -> Uni
     var body by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ide baru", fontWeight = FontWeight.Bold) },
+        title = { Text(Lang.tr("Ide baru"), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Judul") },
+                    label = { Text(Lang.tr("Judul")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = body,
                     onValueChange = { body = it },
-                    label = { Text("Isi") },
+                    label = { Text(Lang.tr("Isi")) },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -348,10 +359,10 @@ private fun AddIdeaDialog(onDismiss: () -> Unit, onSave: (String, String) -> Uni
             TextButton(
                 onClick = { onSave(title, body) },
                 enabled = title.isNotBlank()
-            ) { Text("Simpan") }
+            ) { Text(Lang.tr("Simpan")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(Lang.tr("Batal")) }
         }
     )
 }

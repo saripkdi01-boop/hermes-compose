@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,7 +58,7 @@ fun NotificationScreen(
     onBack: () -> Unit,
     vm: NotificationViewModel = hiltViewModel()
 ) {
-    SettingsScaffold(title = "Notifikasi", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Notifikasi"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -67,7 +68,7 @@ fun NotificationScreen(
             SettingsColumn {
                 SettingsCard {
                     SettingSwitchRow(
-                        title = "Notifikasi",
+                        title = Lang.tr("Notifikasi"),
                         checked = vm.master,
                         onCheckedChange = vm::setMaster,
                         dividerTop = false
@@ -76,7 +77,7 @@ fun NotificationScreen(
                 // v11 F4: brief pagi harian 07:00.
                 SettingsCard {
                     SettingSwitchRow(
-                        title = "Brief pagi",
+                        title = Lang.tr("Brief pagi"),
                         checked = vm.briefPagi,
                         onCheckedChange = vm::setBriefPagi,
                         dividerTop = false
@@ -95,8 +96,8 @@ fun NotificationScreen(
                 SettingsCard {
                     if (!granted) {
                         SettingRow(
-                            title = "Izinkan notifikasi",
-                            subtitle = "Agar balasan agen, share, kuota, dan izin " +
+                            title = Lang.tr("Izinkan notifikasi"),
+                            subtitle = Lang.tr("Agar balasan agen, share, kuota, dan izin ") +
                                 "terlihat tanpa membuka Hermes.",
                             dividerTop = false,
                             onClick = {
@@ -124,6 +125,24 @@ fun NotificationScreen(
                                 )
                             }
                         }
+                }
+                SettingsCard {
+                    val currentTimeout = id.sukiapps.hermes.data.audit
+                        .PermissionGate.timeoutMinutes(ctx)
+                    SettingRow(
+                        title = Lang.tr("Timeout persetujuan"),
+                        subtitle = "Saat ini $currentTimeout menit. Ketuk untuk ganti " +
+                            "(5/15/30/60). Pengingat muncul 2 menit sebelum kedaluwarsa.",
+                        dividerTop = false,
+                        onClick = {
+                            val opts = id.sukiapps.hermes.data.audit
+                                .PermissionGate.TIMEOUT_OPTIONS
+                            val next = opts[(opts.indexOf(currentTimeout) + 1) % opts.size]
+                            id.sukiapps.hermes.data.audit.PermissionGate
+                                .setTimeoutMinutes(ctx, next)
+                            refresh++
+                        }
+                    )
                 }
                 Text(
                     "Pengingat memakai notifikasi ini. " +

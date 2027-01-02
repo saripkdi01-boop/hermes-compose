@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.onboarding
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -102,7 +103,7 @@ fun OnboardingScreen(
             horizontalArrangement = Arrangement.End
         ) {
             TextButton(onClick = onDone,
-                modifier = Modifier.height(48.dp)) { Text("Lewati") }
+                modifier = Modifier.height(48.dp)) { Text(Lang.tr("Lewati")) }
         }
         HorizontalPager(
             state = pagerState,

@@ -120,7 +120,7 @@ def preview_code(code):
     }
     return json.dumps(a)
 
-def _run(code, workdir, max_seconds, max_output, filename="<hermes>", session=False):
+def _run(code, workdir, max_seconds, max_output, filename="<hermes>", session=False, stdin_text=""):
     os.makedirs(workdir, exist_ok=True)
     out, err = _Capped(max_output), _Capped(max_output)
     deadline = time.monotonic() + max(1, min(int(max_seconds), 600))
@@ -134,17 +134,36 @@ def _run(code, workdir, max_seconds, max_output, filename="<hermes>", session=Fa
         return tracer
 
     old_out, old_err, old_cwd = sys.stdout, sys.stderr, os.getcwd()
+    old_in = sys.stdin
     old_import = builtins.__import__
     started = time.monotonic()
     error = ""
     try:
         sys.stdout, sys.stderr = out, err
+        sys.stdin = io.StringIO(stdin_text or "")
         builtins.__import__ = _guarded_import
         os.chdir(workdir)
         if workdir not in sys.path:
             sys.path.insert(0, workdir)
         if session:
             g = _SESSION
+            # Code89: pulihkan snapshot variabel primitif sesi lalu
+            snap = os.path.join(workdir, ".python-session.json")
+            if not any(not k.startswith("__") for k in g) and os.path.isfile(snap):
+                try:
+                    with open(snap, encoding="utf-8") as fh:
+                        for k, v in json.load(fh).items():
+                            if isinstance(v, (str, int, float, bool, list, dict)) or v is None:
+                                g[k] = v
+                except Exception:
+                    pass
+            # Gateway info bahasa tertanam (baca saja, berizin di Kotlin)
+            g.setdefault("hermes_gateway", {
+                "kotlin": "UI/notifikasi via PermissionGate",
+                "rust": "antrean/keamanan JNI",
+                "go": "jadwal/jaringan/CRDT",
+                "js": "Rhino sandbox", "sql": "SQLite sandbox",
+                "python": "CPython tertanam sesi persisten"})
             g.setdefault("__name__", "__main__")
             g["__file__"] = os.path.join(workdir, filename)
         else:
@@ -162,9 +181,20 @@ def _run(code, workdir, max_seconds, max_output, filename="<hermes>", session=Fa
             error = "".join(traceback.format_exception_only(type(e), e)).strip()
     finally:
         sys.stdout, sys.stderr = old_out, old_err
+        sys.stdin = old_in
         builtins.__import__ = old_import
         try:
             os.chdir(old_cwd)
+        except Exception:
+            pass
+    if session:
+        try:
+            snap_data = {k: v for k, v in _SESSION.items()
+                         if not k.startswith("__") and
+                         isinstance(v, (str, int, float, bool, list, dict, type(None)))}
+            with open(os.path.join(workdir, ".python-session.json"),
+                      "w", encoding="utf-8") as fh:
+                json.dump(snap_data, fh, ensure_ascii=False)
         except Exception:
             pass
     return json.dumps({
@@ -178,8 +208,8 @@ def _run(code, workdir, max_seconds, max_output, filename="<hermes>", session=Fa
     })
 
 
-def run_code(code, workdir, max_seconds=15, max_output=16000, session=1):
-    return _run(code, workdir, max_seconds, max_output, session=bool(session))
+def run_code(code, workdir, max_seconds=15, max_output=16000, session=1, stdin_text=""):
+    return _run(code, workdir, max_seconds, max_output, session=bool(session), stdin_text=stdin_text)
 
 
 def run_file(path, workdir, max_seconds=15, max_output=16000):
@@ -216,3 +246,118 @@ def call_tool(entry_file, function_name, args_json, workdir,
     ) % (args_json, function_name)
     return _run(wrapper, os.path.dirname(real), max_seconds,
                 max_output, filename=os.path.basename(real))
+
+# --- Code89 Python motor (tinjauan Nous): AST gate, anggaran preset,
+# snapshot JSON bertag-tipe (bukan pickle), effect idempoten.
+# Sandbox Chaquopy = pagar kebijakan+anggaran, BUKAN isolasi keras.
+import ast as _ast
+import hashlib as _hashlib
+import sqlite3 as _sqlite3
+
+BUDGET_PRESETS = {
+    "minim": {"ram_mb": 96, "opcodes": 300_000, "wall_s": 2,
+              "output": 16_384},
+    "sedang": {"ram_mb": 192, "opcodes": 1_500_000, "wall_s": 5,
+               "output": 65_536},
+    "max": {"ram_mb": 384, "opcodes": 6_000_000, "wall_s": 15,
+            "output": 262_144},
+    "ultra": {"ram_mb": 640, "opcodes": 20_000_000, "wall_s": 30,
+              "output": 1_048_576},
+}
+BAD_NAMES = {"open", "eval", "exec", "compile", "__import__",
+             "input", "globals", "locals", "vars", "getattr",
+             "setattr", "delattr"}
+BAD_ATTR = {"__class__", "__dict__", "__globals__", "__subclasses__",
+            "__builtins__", "__code__", "__closure__"}
+ALLOWED_IMPORTS = {"math", "json", "re", "datetime", "collections",
+                   "itertools", "statistics", "random", "string",
+                   "textwrap", "decimal", "fractions"}
+
+
+def ast_gate(code):
+    """Return (ok, alasan). Tolak open/import liar/dunder berbahaya."""
+    try:
+        tree = _ast.parse(code)
+    except SyntaxError as e:
+        return False, "sintaks: %s" % e
+    for node in _ast.walk(tree):
+        if isinstance(node, (_ast.Import, _ast.ImportFrom)):
+            names = [a.name.split(".")[0] for a in node.names] \
+                if isinstance(node, _ast.Import) else \
+                [(node.module or "").split(".")[0]]
+            for n in names:
+                if n not in ALLOWED_IMPORTS:
+                    return False, "import tidak diizinkan: %s" % n
+        if isinstance(node, _ast.Name) and node.id in BAD_NAMES:
+            return False, "nama terlarang: %s" % node.id
+        if isinstance(node, _ast.Attribute) and node.attr in BAD_ATTR:
+            return False, "atribut terlarang: %s" % node.attr
+    return True, "ok"
+
+
+def _tag(v):
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return {"t": type(v).__name__, "v": v}
+    if isinstance(v, (list, tuple)):
+        return {"t": "list", "v": [_tag(x) for x in v]}
+    if isinstance(v, dict):
+        return {"t": "dict",
+                "v": {str(k): _tag(x) for k, x in v.items()}}
+    return None  # handle/socket/generator/lambda tidak dipulihkan
+
+
+def _untag(o):
+    t, v = o["t"], o["v"]
+    if t == "list":
+        return [_untag(x) for x in v]
+    if t == "dict":
+        return {k: _untag(x) for k, x in v.items()}
+    return v
+
+
+def snapshot_namespace(ns, generation=1):
+    items = {}
+    for k, v in list(ns.items())[:500]:
+        if k.startswith("__"):
+            continue
+        tagged = _tag(v)
+        if tagged is not None:
+            items[k] = tagged
+    body = json.dumps({"generation": generation, "items": items},
+                      sort_keys=True)
+    return json.dumps({"sha256": _hashlib.sha256(
+        body.encode()).hexdigest(), "body": body})
+
+
+def restore_namespace(payload, ns):
+    outer = json.loads(payload)
+    body = outer["body"]
+    if _hashlib.sha256(body.encode()).hexdigest() != outer["sha256"]:
+        raise ValueError("snapshot rusak, dikarantina")
+    data = json.loads(body)
+    for k, tagged in data["items"].items():
+        ns[k] = _untag(tagged)
+    return data["generation"]
+
+
+class EffectLedger:
+    """Effect idempoten (job, step, key): klaim dobel ditolak."""
+
+    def __init__(self, path):
+        self.db = _sqlite3.connect(path)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=FULL")
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS effect("
+            "job TEXT, step TEXT, key TEXT, "
+            "PRIMARY KEY(job, step, key))")
+        self.db.commit()
+
+    def claim(self, job, step, key):
+        try:
+            self.db.execute("INSERT INTO effect VALUES(?,?,?)",
+                            (job, step, key))
+            self.db.commit()
+            return True
+        except _sqlite3.IntegrityError:
+            return False

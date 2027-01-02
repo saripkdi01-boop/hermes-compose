@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -190,7 +191,7 @@ class SettingsViewModel @Inject constructor(
                 // v10: jejak aktivitas (best-effort).
                 try {
                     activity.log(
-                        title = "Model diganti",
+                        title = Lang.tr("Model diganti"),
                         snippet = m,
                         icon = "model"
                     )

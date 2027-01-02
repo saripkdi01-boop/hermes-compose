@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Intent
 import android.widget.Toast
@@ -37,7 +38,7 @@ fun ReportScreen(onBack: () -> Unit) {
     var titleError by remember { mutableStateOf<String?>(null) }
     var descError by remember { mutableStateOf<String?>(null) }
 
-    SettingsScaffold(title = "Laporkan masalah", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Laporkan masalah"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -54,8 +55,8 @@ fun ReportScreen(onBack: () -> Unit) {
                                 title = it
                                 titleError = null
                             },
-                            label = { Text("Judul") },
-                            placeholder = { Text("Contoh: TTS tidak bersuara") },
+                            label = { Text(Lang.tr("Judul")) },
+                            placeholder = { Text(Lang.tr("Contoh: TTS tidak bersuara")) },
                             isError = titleError != null,
                             supportingText = titleError?.let { { Text(it) } },
                             singleLine = true,
@@ -68,9 +69,9 @@ fun ReportScreen(onBack: () -> Unit) {
                                 desc = it
                                 descError = null
                             },
-                            label = { Text("Deskripsi") },
+                            label = { Text(Lang.tr("Deskripsi")) },
                             placeholder = {
-                                Text("Ceritakan langkah yang memicu masalah…")
+                                Text(Lang.tr("Ceritakan langkah yang memicu masalah…"))
                             },
                             isError = descError != null,
                             supportingText = descError?.let { { Text(it) } },
@@ -114,7 +115,7 @@ fun ReportScreen(onBack: () -> Unit) {
                                 ).show()
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Kirim laporan") }
+                        ) { Text(Lang.tr("Kirim laporan")) }
                     }
                 }
                 Text(

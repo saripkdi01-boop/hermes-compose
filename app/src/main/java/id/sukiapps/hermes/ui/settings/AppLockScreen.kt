@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Context
 import android.widget.Toast
@@ -134,7 +135,7 @@ internal fun PinPad(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Backspace,
-                    contentDescription = "Hapus",
+                    contentDescription = Lang.tr("Hapus"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -208,7 +209,7 @@ fun AppLockScreen(
         }
     }
 
-    SettingsScaffold(title = "Kunci aplikasi", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Kunci aplikasi"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -220,7 +221,7 @@ fun AppLockScreen(
             when (mode) {
                 "create1" -> {
                     PinFlow(
-                        title = "Buat PIN (4–6 digit)",
+                        title = Lang.tr("Buat PIN (4–6 digit)"),
                         pin = pin,
                         error = error,
                         onDigit = {
@@ -230,7 +231,7 @@ fun AppLockScreen(
                             }
                         },
                         onDelete = { pin = pin.dropLast(1) },
-                        actionLabel = "Lanjut",
+                        actionLabel = Lang.tr("Lanjut"),
                         actionEnabled = pin.length >= 4,
                         onAction = {
                             newPin = pin
@@ -241,7 +242,7 @@ fun AppLockScreen(
                 }
                 "create2" -> {
                     PinFlow(
-                        title = "Konfirmasi PIN",
+                        title = Lang.tr("Konfirmasi PIN"),
                         pin = pin,
                         error = error,
                         onDigit = {
@@ -251,7 +252,7 @@ fun AppLockScreen(
                             }
                         },
                         onDelete = { pin = pin.dropLast(1) },
-                        actionLabel = "Simpan PIN",
+                        actionLabel = Lang.tr("Simpan PIN"),
                         actionEnabled = pin.length >= 4,
                         onAction = {
                             if (pin == newPin) {
@@ -271,7 +272,7 @@ fun AppLockScreen(
                 }
                 "verifyOld" -> {
                     PinFlow(
-                        title = "Masukkan PIN lama",
+                        title = Lang.tr("Masukkan PIN lama"),
                         pin = pin,
                         error = error,
                         onDigit = { if (pin.length < 6) pin += it },
@@ -286,7 +287,7 @@ fun AppLockScreen(
                     Spacer(Modifier.height(8.dp))
                     SettingsCard {
                         SettingSwitchRow(
-                            title = "Kunci aplikasi",
+                            title = Lang.tr("Kunci aplikasi"),
                             subtitle = if (vm.lockEnabled)
                                 "Hermes meminta PIN setiap dibuka"
                             else "Aktifkan untuk meminta PIN",
@@ -302,13 +303,13 @@ fun AppLockScreen(
                             resetEntry()
                             mode = "verifyOld"
                         }
-                    ) { Text("Ubah PIN") }
+                    ) { Text(Lang.tr("Ubah PIN")) }
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = {
                         verifyPurpose = "delete"
                         resetEntry()
                         mode = "verifyOld"
-                    }) { Text("Hapus PIN", color = AppDanger) }
+                    }) { Text(Lang.tr("Hapus PIN"), color = AppDanger) }
                 }
             }
         }

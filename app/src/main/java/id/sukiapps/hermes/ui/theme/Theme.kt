@@ -1,6 +1,7 @@
 package id.sukiapps.hermes.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -39,9 +40,18 @@ fun HermesTheme(
         typography = HermesTypography,
         shapes = HermesShapes
     ) {
-        Box(Modifier.fillMaxSize()) {
-            HermesBackdrop(darkTheme)
-            content()
+        // Code88: warna konten default selalu kontras latar tema,
+        // judul/teks tanpa color eksplisit tidak jatuh ke hitam.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides
+                colorScheme.onBackground
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(colorScheme.background)
+            ) {
+                HermesBackdrop(darkTheme)
+                content()
+            }
         }
     }
 }

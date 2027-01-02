@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.support
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -88,18 +89,18 @@ fun SupportCard(
             ) == 0f
         } catch (e: Exception) { false }
     }
-    val transition = rememberInfiniteTransition(label = "support")
+    val transition = rememberInfiniteTransition(label = Lang.tr("support"))
     val shimmerRaw by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(
             tween(4200, easing = LinearEasing), RepeatMode.Restart
-        ), label = "shimmer"
+        ), label = Lang.tr("shimmer")
     )
     val pulseRaw by transition.animateFloat(
         initialValue = 1f, targetValue = 1.18f,
         animationSpec = infiniteRepeatable(
             tween(900, easing = LinearEasing), RepeatMode.Reverse
-        ), label = "heart"
+        ), label = Lang.tr("heart")
     )
     val shimmer = if (reducedMotion) 0.5f else shimmerRaw
     val pulse = if (reducedMotion) 1f else pulseRaw
@@ -145,7 +146,7 @@ fun SupportCard(
                     fontWeight = FontWeight.Bold,
                     color = scheme.onPrimaryContainer,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(4.dp))
                 Icon(
@@ -158,14 +159,22 @@ fun SupportCard(
                 SupportCore.COMPACT_SUBTEXT,
                 style = MaterialTheme.typography.labelSmall,
                 color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
-                maxLines = 2, overflow = TextOverflow.Ellipsis
+                maxLines = 2, overflow = TextOverflow.Visible
             )
         }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Button(
             onClick = { openSupportUrl(ctx, state.url) },
-            modifier = Modifier.height(36.dp),
+            modifier = Modifier.weight(1f).height(38.dp),
+            shape = RoundedCornerShape(999.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 10.dp, vertical = 0.dp
+                horizontal = 12.dp, vertical = 0.dp
             )
         ) {
             Text(SupportCore.BUTTON, maxLines = 1)
@@ -268,10 +277,10 @@ private fun MiniLink(
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(scheme.surface.copy(alpha = 0.45f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 5.dp),
+            .height(34.dp).padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -307,7 +316,7 @@ private fun openSupportUrl(ctx: Context, url: String) {
 private fun copySupportUrl(ctx: Context, url: String) {
     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE)
         as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("Tautan Dukung Hermes", url))
+    cm.setPrimaryClip(ClipData.newPlainText(Lang.tr("Tautan Dukung Hermes"), url))
     Toast.makeText(ctx, "Tautan dukungan disalin.", Toast.LENGTH_SHORT).show()
 }
 

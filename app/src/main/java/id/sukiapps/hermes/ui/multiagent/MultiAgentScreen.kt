@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.multiagent
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Intent
 import android.net.Uri
@@ -102,7 +103,7 @@ fun MultiAgentScreen(
                     Modifier.size(HermesIcons.glyph))
             }
             Column(Modifier.weight(1f)) {
-                Text("Multiagent", style = MaterialTheme.typography.titleLarge,
+                Text(Lang.tr("Multiagent"), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
                 Text(
                     if (unread > 0) "$unread aktivitas belum dibaca"
@@ -364,7 +365,7 @@ private fun KontakTab(
 ) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Text("Grup chat saya", style = MaterialTheme.typography.titleMedium,
+            Text(Lang.tr("Grup chat saya"), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold)
         }
         if (groups.isEmpty()) {
@@ -394,11 +395,11 @@ private fun KontakTab(
         item {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Akun platform", style = MaterialTheme.typography.titleMedium,
+                Text(Lang.tr("Akun platform"), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = onBroadcast) {
                     Icon(Icons.Rounded.Campaign, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("Broadcast")
+                    Spacer(Modifier.width(6.dp)); Text(Lang.tr("Broadcast"))
                 }
             }
         }
@@ -440,7 +441,7 @@ private fun KontakTab(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
-                            Text("Kuota belum diisi (manual, tidak dikarang)",
+                            Text(Lang.tr("Kuota belum diisi (manual, tidak dikarang)"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -458,7 +459,7 @@ private fun KontakTab(
         }
         item {
             Spacer(Modifier.height(6.dp))
-            Text("Agen relay", style = MaterialTheme.typography.titleMedium,
+            Text(Lang.tr("Agen relay"), style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold)
         }
         items(agents, key = { it.id }) { agent ->
@@ -504,7 +505,7 @@ private fun PesanTab(
     Column {
         OutlinedTextField(
             value = query, onValueChange = { query = it },
-            placeholder = { Text("Cari percakapan…") },
+            placeholder = { Text(Lang.tr("Cari percakapan…")) },
             leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(21.dp)) },
             singleLine = true, shape = RoundedCornerShape(999.dp),
             modifier = Modifier.fillMaxWidth()
@@ -520,7 +521,7 @@ private fun PesanTab(
                     label = { Text(p) }
                 )
             }
-            AssistChip(onClick = onBroadcast, label = { Text("1-Klik Broadcast") },
+            AssistChip(onClick = onBroadcast, label = { Text(Lang.tr("1-Klik Broadcast")) },
                 leadingIcon = { Icon(Icons.Rounded.Campaign, null, Modifier.size(18.dp)) })
         }
         Spacer(Modifier.height(10.dp))
@@ -623,7 +624,7 @@ private fun JaringanTab(
                     AvatarCircle("Hermes", 56.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Hermes Utama", style = MaterialTheme.typography.titleMedium,
+                        Text(Lang.tr("Hermes Utama"), style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold)
                         Text(
                             activities.firstOrNull()?.let {
@@ -639,7 +640,7 @@ private fun JaringanTab(
             }
         }
         item {
-            Text("Jaringan Hermes", style = MaterialTheme.typography.headlineSmall,
+            Text(Lang.tr("Jaringan Hermes"), style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold)
             Text(
                 "Jaringan agen dan perangkat Kapten sendiri. Bukan Muse " +
@@ -666,7 +667,7 @@ private fun JaringanTab(
                             tint = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(5.dp))
-                    Text("Hubungkan", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text(Lang.tr("Hubungkan"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 agents.forEach { agent ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -697,9 +698,9 @@ private fun JaringanTab(
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Aktivitas", style = MaterialTheme.typography.titleMedium,
+                Text(Lang.tr("Aktivitas"), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (unread > 0) TextButton(onClick = onMarkRead) { Text("Tandai dibaca") }
+                if (unread > 0) TextButton(onClick = onMarkRead) { Text(Lang.tr("Tandai dibaca")) }
             }
         }
         if (storeActivities.isEmpty()) {
@@ -780,7 +781,7 @@ private fun ProfilTab(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             GlassCard {
-                Text("Dashboard kuota & sign-in", fontWeight = FontWeight.Bold,
+                Text(Lang.tr("Dashboard kuota & sign-in"), fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 accounts.forEach { a ->
@@ -801,11 +802,11 @@ private fun ProfilTab(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onGroupChat, shape = RoundedCornerShape(999.dp)) {
                         Icon(Icons.Rounded.Groups, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp)); Text("Grup multi-akun")
+                        Spacer(Modifier.width(6.dp)); Text(Lang.tr("Grup multi-akun"))
                     }
                     OutlinedButton(onClick = onBroadcast, shape = RoundedCornerShape(999.dp)) {
                         Icon(Icons.Rounded.Campaign, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp)); Text("Broadcast")
+                        Spacer(Modifier.width(6.dp)); Text(Lang.tr("Broadcast"))
                     }
                 }
             }
@@ -960,7 +961,7 @@ private fun ProfilTab(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onSyncConfig, shape = RoundedCornerShape(999.dp)) {
-                        Text("Konfigurasi")
+                        Text(Lang.tr("Konfigurasi"))
                     }
                     Button(onClick = onSyncNow, enabled = !busy,
                         shape = RoundedCornerShape(999.dp)) {
@@ -1107,7 +1108,7 @@ private fun SimpleDialog(
             )
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Lang.tr("Tutup")) } }
     )
 }
 
@@ -1146,7 +1147,7 @@ private fun AccountDialog(
         Field(email, { email = it }, "Email (opsional)")
         Button(onClick = { onSave(label, platform, email) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan akun")
+            Text(Lang.tr("Simpan akun"))
         }
     }
 }
@@ -1162,7 +1163,7 @@ private fun QuotaDialog(
     var video by remember { mutableStateOf(account.videoQuota) }
     var plan by remember { mutableStateOf(account.plan) }
     SimpleDialog("Kuota ${account.label}", onDismiss) {
-        Text("Kuota diisi manual dari yang Kapten lihat di platform. " +
+        Text(Lang.tr("Kuota diisi manual dari yang Kapten lihat di platform. ") +
             "Hermes tidak mengarang angka yang tidak bisa dibaca.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1174,7 +1175,7 @@ private fun QuotaDialog(
         Button(onClick = {
             onSave(used.toIntOrNull(), extra.toIntOrNull(), reset, video, plan)
         }, shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan kuota")
+            Text(Lang.tr("Simpan kuota"))
         }
     }
 }
@@ -1210,7 +1211,7 @@ private fun GroupDialog(
         }
         Button(onClick = { onSave(name, selected.toList(), mode) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Buat grup")
+            Text(Lang.tr("Buat grup"))
         }
     }
 }
@@ -1231,7 +1232,7 @@ private fun BroadcastDialog(
         Row(Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = groupId.isBlank(), onClick = { groupId = "" },
-                label = { Text("Tim aktif") })
+                label = { Text(Lang.tr("Tim aktif")) })
             groups.forEach { g ->
                 FilterChip(selected = groupId == g.id, onClick = { groupId = g.id },
                     label = { Text(g.name) })
@@ -1241,7 +1242,7 @@ private fun BroadcastDialog(
         Button(onClick = { onSend(body, groupId) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Campaign, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp)); Text("Kirim broadcast")
+            Spacer(Modifier.width(8.dp)); Text(Lang.tr("Kirim broadcast"))
         }
     }
 }
@@ -1260,7 +1261,7 @@ private fun NoteDialog(
         Field(tags, { tags = it }, "Tag (opsional)")
         Button(onClick = { onSave(title, body, tags) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan catatan")
+            Text(Lang.tr("Simpan catatan"))
         }
     }
 }
@@ -1278,7 +1279,7 @@ private fun ShortcutDialog(
         Field(body, { body = it }, "Isi prompt", singleLine = false)
         Button(onClick = { onSave(trigger, title, body) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan shortcut")
+            Text(Lang.tr("Simpan shortcut"))
         }
     }
 }
@@ -1307,7 +1308,7 @@ private fun SiteDialog(
         Field(account, { account = it }, "Label akun (opsional)")
         Button(onClick = { onSave(label, url, account) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan situs")
+            Text(Lang.tr("Simpan situs"))
         }
     }
 }
@@ -1328,7 +1329,7 @@ private fun ApiDialog(
         Field(key, { key = it }, "API key (KeyVault, opsional)", password = true)
         Button(onClick = { onSave(name, base, model, key) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan agen")
+            Text(Lang.tr("Simpan agen"))
         }
     }
 }
@@ -1342,7 +1343,7 @@ private fun SyncDialog(
     var token by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     SimpleDialog("Encrypted sync", onDismiss) {
-        Text("Payload notebook/shortcut/konfigurasi dienkripsi AES-GCM " +
+        Text(Lang.tr("Payload notebook/shortcut/konfigurasi dienkripsi AES-GCM ") +
             "sebelum dikirim. Token dan secret hanya di KeyVault.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1351,7 +1352,7 @@ private fun SyncDialog(
         Field(secret, { secret = it }, "Secret enkripsi (KeyVault)", password = true)
         Button(onClick = { onSave(endpoint, token, secret) },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
-            Text("Simpan konfigurasi")
+            Text(Lang.tr("Simpan konfigurasi"))
         }
     }
 }
@@ -1377,7 +1378,7 @@ private fun InviteDialog(code: String, onRotate: () -> Unit, onDismiss: () -> Un
             Button(onClick = {
                 clipboard.setText(AnnotatedString(code))
                 Toast.makeText(ctx, "Kode disalin.", Toast.LENGTH_SHORT).show()
-            }, shape = RoundedCornerShape(999.dp)) { Text("Salin kode") }
+            }, shape = RoundedCornerShape(999.dp)) { Text(Lang.tr("Salin kode")) }
             OutlinedButton(onClick = {
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -1385,8 +1386,8 @@ private fun InviteDialog(code: String, onRotate: () -> Unit, onDismiss: () -> Un
                         "Hubungkan ke Jaringan Hermes saya dengan kode $code")
                 }
                 ctx.startActivity(Intent.createChooser(intent, "Bagikan undangan"))
-            }, shape = RoundedCornerShape(999.dp)) { Text("Bagikan") }
-            TextButton(onClick = onRotate) { Text("Kode baru") }
+            }, shape = RoundedCornerShape(999.dp)) { Text(Lang.tr("Bagikan")) }
+            TextButton(onClick = onRotate) { Text(Lang.tr("Kode baru")) }
         }
     }
 }
@@ -1403,7 +1404,7 @@ private fun GroupChatDialog(
             group.memberIds.joinToString(", "),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (messages.isEmpty()) Text("Belum ada pesan grup. Kirim tugas pertama.",
+        if (messages.isEmpty()) Text(Lang.tr("Belum ada pesan grup. Kirim tugas pertama."),
             style = MaterialTheme.typography.bodyMedium)
         messages.takeLast(20).forEach { m ->
             Surface(shape = RoundedCornerShape(16.dp),
@@ -1421,7 +1422,7 @@ private fun GroupChatDialog(
         Button(onClick = { if (body.isNotBlank()) { onSend(body); body = "" } },
             shape = RoundedCornerShape(999.dp), modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Send, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp)); Text("Kirim ke grup")
+            Spacer(Modifier.width(8.dp)); Text(Lang.tr("Kirim ke grup"))
         }
     }
 }
@@ -1455,6 +1456,6 @@ private fun SiteWebDialog(site: IsolatedSite, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Lang.tr("Tutup")) } }
     )
 }

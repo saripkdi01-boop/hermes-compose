@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -48,13 +49,13 @@ fun ModelPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {},
-        title = { Text("Pilih model") },
+        title = { Text(Lang.tr("Pilih model")) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("Cari…") },
+                    label = { Text(Lang.tr("Cari…")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -88,7 +89,7 @@ fun ModelPickerDialog(
                                 if (m == current) {
                                     Icon(
                                         Icons.Filled.Check,
-                                        contentDescription = "Aktif",
+                                        contentDescription = Lang.tr("Aktif"),
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }

@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +28,7 @@ import androidx.compose.ui.unit.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletScreen(onBack: () -> Unit) {
-    SettingsScaffold(title = "Dompet", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Dompet"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

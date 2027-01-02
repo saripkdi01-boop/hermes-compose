@@ -36,7 +36,7 @@ class BuiltinToolsAndTableTest {
                 "github_create_pr", "vercel_redeploy", "vercel_promote", "vercel_rollback",
                 "repo_search", "repo_info", "repo_readme", "repo_tree", "repo_file",
                 "repo_refs", "repo_issues", "file_info", "file_range", "file_search",
-                "python_compile", "python_analyze", "python_run", "repo_install",
+                "hermes_self_status", "python_isolated_run", "wasm_run", "memory_search_local", "python_compile", "python_analyze", "python_run", "repo_install",
                 "tool_install", "tool_list", "tool_remove", "tool_propose",
                 "dynamic_tool_run", "browser_extract", "browser_backend",
                 "self_upgrade_plan", "self_upgrade_execute", "self_upgrade_status",

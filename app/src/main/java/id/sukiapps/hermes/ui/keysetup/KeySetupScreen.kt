@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.keysetup
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,7 +86,7 @@ fun KeySetupScreen(
         OutlinedTextField(
             value = state.apiKey,
             onValueChange = vm::setApiKey,
-            label = { Text("API Key") },
+            label = { Text(Lang.tr("API Key")) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -105,7 +106,7 @@ fun KeySetupScreen(
         OutlinedTextField(
             value = state.baseUrl,
             onValueChange = vm::setBaseUrl,
-            label = { Text("Base URL") },
+            label = { Text(Lang.tr("Base URL")) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
@@ -163,7 +164,7 @@ fun KeySetupScreen(
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }
-                Icon(Icons.Filled.ArrowDropDown, contentDescription = "Pilih model")
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = Lang.tr("Pilih model"))
             }
             if (showModelPicker) {
                 ModelPickerDialog(

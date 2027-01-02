@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.kabar
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,31 +104,37 @@ fun KabarScreen(
                 .padding(pad)
                 .fillMaxSize()
         ) {
-            Text(
-                text = "Kabar",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)
-            )
-            Text(
-                text = syncState.status + " · sinkron terakhir " +
-                    if (syncState.lastSyncAt > 0L) {
-                        KabarEngine.relativeTime(syncState.lastSyncAt)
-                    } else {
-                        "belum pernah"
-                    },
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-            )
-            Text(
-                text = syncState.message,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            // Code89 item 18/19: header center, sticky di bawah top
+            // bar (di luar LazyColumn), rapat ideal.
+            Column(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = id.sukiapps.hermes.domain.Language.t("Kabar","News","समाचार"),
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Text(
+                    text = syncState.status + " · sinkron terakhir " +
+                        if (syncState.lastSyncAt > 0L) {
+                            KabarEngine.relativeTime(syncState.lastSyncAt)
+                        } else { "belum pernah" },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                if (syncState.message.isNotBlank()) Text(
+                    text = syncState.message,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -138,11 +145,11 @@ fun KabarScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = vm::setQuery,
-                    placeholder = { Text("Cari kabar…") },
+                    placeholder = { Text(Lang.tr("Cari kabar…")) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.Search,
-                            contentDescription = "Cari",
+                            contentDescription = Lang.tr("Cari"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
@@ -162,7 +169,7 @@ fun KabarScreen(
                 ) {
                     Icon(
                         Icons.Rounded.Refresh,
-                        contentDescription = "Muat ulang",
+                        contentDescription = Lang.tr("Muat ulang"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -379,21 +386,21 @@ private fun FeedCard(
                 IconButton(onClick = onLike) {
                     Icon(
                         Icons.Rounded.ThumbUp,
-                        contentDescription = "Suka topik ini",
+                        contentDescription = Lang.tr("Suka topik ini"),
                         tint = if (likeActive) AppGreen else cs.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onDislike) {
                     Icon(
                         Icons.Rounded.ThumbDown,
-                        contentDescription = "Tidak suka topik ini",
+                        contentDescription = Lang.tr("Tidak suka topik ini"),
                         tint = if (dislikeActive) AppDanger else cs.onSurfaceVariant
                     )
                 }
                 TextButton(onClick = onDiscuss) {
                     Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Diskusikan", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(Lang.tr("Diskusikan"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -404,7 +411,7 @@ private fun FeedCard(
                 IconButton(onClick = onInfo) {
                     Icon(
                         Icons.Rounded.Info,
-                        contentDescription = "Info",
+                        contentDescription = Lang.tr("Info"),
                         tint = cs.onSurfaceVariant
                     )
                 }
@@ -418,7 +425,7 @@ private fun FeedInfoDialog(item: FeedItemEntity, onDismiss: () -> Unit) {
     val uriHandler = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Info kabar", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+        title = { Text(Lang.tr("Info kabar"), fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 Text("Sumber: ${item.source}", fontSize = 15.sp)
@@ -441,10 +448,10 @@ private fun FeedInfoDialog(item: FeedItemEntity, onDismiss: () -> Unit) {
             TextButton(onClick = {
                 if (item.url.isNotBlank()) uriHandler.openUri(item.url)
                 onDismiss()
-            }) { Text("Buka") }
+            }) { Text(Lang.tr("Buka")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Tutup") }
+            TextButton(onClick = onDismiss) { Text(Lang.tr("Tutup")) }
         }
     )
 }

@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -17,6 +18,11 @@ import androidx.compose.material.icons.rounded.Coffee
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Help
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Key
@@ -33,6 +39,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Wallet
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,7 +122,7 @@ fun SettingsScreen(
         }
     }
 
-    SettingsScaffold(title = "Pengaturan", onBack = onBack, showTitle = false) { pad ->
+    SettingsScaffold(title = Lang.tr("Pengaturan"), onBack = onBack, showTitle = false) { pad ->
         androidx.compose.foundation.layout.Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -123,18 +130,31 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             SettingsColumn {
-                id.sukiapps.hermes.ui.theme.HermesStoryReveal(0) {
-                    id.sukiapps.hermes.ui.theme.HermesEditorialHero(
-                        eyebrow = "Hermes Agent by SukiApps",
-                        title = "Pengaturan",
-                        subtitle = "Kendali penuh di tangan Kapten."
+                // Code87: judul ringkas tanpa eyebrow, konten naik,
+                // spacing rapat (Dompet tetap tampil).
+                androidx.compose.foundation.layout.Column {
+                    Text(
+                        id.sukiapps.hermes.domain.Language.t("Pengaturan","Settings","सेटिंग्स"),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        id.sukiapps.hermes.domain.VersionRegistry
+                            .read(androidx.compose.ui.platform.LocalContext.current).display,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        "Kendali penuh di tangan Kapten.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 // ---- Model & API ----
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Model & API",
+                        title = Lang.tr("Model & API"),
                         subtitle = state.model.ifBlank { "Belum dipilih" },
                         dividerTop = false,
                         onClick = { onNavigate(Nav.MODEL_API) }
@@ -145,51 +165,63 @@ fun SettingsScreen(
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Rounded.GridView,
-                        title = "Konektor",
+                        title = Lang.tr("Konektor"),
                         dividerTop = false,
                         onClick = { onNavigate(Nav.CONNECTORS) }
                     )
-                    SettingRow(
-                        icon = Icons.Rounded.Hub,
-                        title = "Multiagent & Jaringan Hermes",
-                        subtitle = "Kontak agen, grup, kuota, notebook, broadcast",
+                    if (id.sukiapps.hermes.domain.Edition.isDeveloper) SettingRow(
+                        icon = Icons.Rounded.Groups,
+                        title = Lang.tr("Multiagent & Jaringan Hermes"),
+                        subtitle = Lang.tr("Kontak agen, grup, kuota, notebook, broadcast"),
                         onClick = { onNavigate(Nav.MULTIAGENT) }
                     )
-                    SettingRow(
+                    if (id.sukiapps.hermes.domain.Edition.isDeveloper) SettingRow(
+                        icon = Icons.Rounded.AccountTree,
+                        title = Lang.tr("Jaringan Agent"),
+                        subtitle = Lang.tr("Akun, agent, jadwal cron, approval, audit"),
+                        onClick = { onNavigate(Nav.JARINGAN) }
+                    )
+                    if (id.sukiapps.hermes.domain.Edition.isDeveloper) SettingRow(
+                        icon = Icons.Rounded.Psychology,
+                        title = Lang.tr("Hermes Mesh + Local Brain"),
+                        subtitle = Lang.tr("Otak lokal, MCP/A2A, voice, sinkron CRDT, eval"),
+                        onClick = { onNavigate(Nav.CODE88) }
+                    )
+                    if (id.sukiapps.hermes.domain.Edition.isDeveloper) SettingRow(
                         icon = Icons.Rounded.SmartToy,
-                        title = "Agent Hub",
-                        subtitle = "Konteks, memori, skill, pencarian lokal",
+                        title = Lang.tr("Agent Hub"),
+                        subtitle = Lang.tr("Konteks, memori, skill, pencarian lokal"),
                         onClick = { onNavigate(Nav.AGENT_HUB) }
                     )
-                    SettingRow(
-                        icon = Icons.Rounded.Hub,
-                        title = "Ruang Mesin & Impor Muse",
-                        subtitle = "Enam sektor Rust, impor aditif, SearXNG, launcher",
+                    if (id.sukiapps.hermes.domain.Edition.isDeveloper) SettingRow(
+                        icon = Icons.Rounded.Memory,
+                        title = Lang.tr("Ruang Mesin & Impor Muse"),
+                        subtitle = Lang.tr("Enam sektor Rust, impor aditif, SearXNG, launcher"),
                         onClick = { onNavigate(Nav.ENGINE) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Wallet,
-                        title = "Dompet",
+                        title = Lang.tr("Dompet"),
                         onClick = { onNavigate(Nav.WALLET) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Key,
-                        title = "Penyimpanan kredensial aman",
+                        title = Lang.tr("Penyimpanan kredensial aman"),
                         onClick = onOpenKeySetup
                     )
                     SettingRow(
                         icon = Icons.Rounded.VerifiedUser,
-                        title = "Izin",
+                        title = Lang.tr("Izin"),
                         onClick = onOpenAudit
                     )
                     SettingRow(
                         icon = Icons.Rounded.Send,
-                        title = "Saluran pengiriman pesan",
+                        title = Lang.tr("Saluran pengiriman pesan"),
                         onClick = { onNavigate(Nav.CONNECTORS) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.PhoneAndroid,
-                        title = "Perangkat",
+                        title = Lang.tr("Perangkat"),
                         onClick = { onNavigate(Nav.DEVICE) }
                     )
                 }
@@ -198,28 +230,38 @@ fun SettingsScreen(
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Rounded.Notifications,
-                        title = "Notifikasi",
+                        title = Lang.tr("Notifikasi"),
                         dividerTop = false,
                         onClick = { onNavigate(Nav.NOTIFICATIONS) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Palette,
-                        title = "Tampilan",
+                        title = id.sukiapps.hermes.domain.Language.t("Bahasa / Language","Language / Bahasa"),
+                        subtitle = id.sukiapps.hermes.domain.Language.NAMES[id.sukiapps.hermes.domain.Language.code] + " — ketuk ganti (8 bahasa)",
+                        onClick = {
+                            val ctx2 = ctx
+                            id.sukiapps.hermes.domain.Language.set(ctx2,
+                                id.sukiapps.hermes.domain.Language.next())
+                        }
+                    )
+                    SettingRow(
+                        icon = Icons.Rounded.Palette,
+                        title = id.sukiapps.hermes.domain.Language.t("Tampilan","Appearance"),
                         onClick = { onNavigate(Nav.APPEARANCE) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Lock,
-                        title = "Kunci aplikasi",
+                        title = Lang.tr("Kunci aplikasi"),
                         onClick = { onNavigate(Nav.APP_LOCK) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Mic,
-                        title = "Atur sebagai asisten default",
+                        title = Lang.tr("Atur sebagai asisten default"),
                         onClick = { openVoiceSettings() }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Home,
-                        title = "Tambahkan ke layar beranda",
+                        title = Lang.tr("Tambahkan ke layar beranda"),
                         onClick = { pinHomeShortcut() }
                     )
                 }
@@ -228,28 +270,28 @@ fun SettingsScreen(
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Rounded.AdminPanelSettings,
-                        title = "Kontrol data",
+                        title = Lang.tr("Kontrol data"),
                         dividerTop = false,
                         onClick = { onNavigate(Nav.DATA_CONTROL) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Report,
-                        title = "Laporkan masalah",
+                        title = Lang.tr("Laporkan masalah"),
                         onClick = { onNavigate(Nav.REPORT) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Help,
-                        title = "Bantuan & dukungan",
+                        title = Lang.tr("Bantuan & dukungan"),
                         onClick = { onNavigate(Nav.HELP) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.SystemUpdate,
-                        title = "Pembaruan aplikasi",
+                        title = Lang.tr("Pembaruan aplikasi"),
                         onClick = { onNavigate(Nav.UPDATE) }
                     )
                     SettingRow(
                         icon = Icons.Rounded.Gavel,
-                        title = "Info hukum",
+                        title = Lang.tr("Info hukum"),
                         onClick = { onNavigate(Nav.LEGAL) }
                     )
                 }
@@ -259,8 +301,8 @@ fun SettingsScreen(
                 SettingsCard {
                     SettingRow(
                         icon = Icons.Rounded.AccountCircle,
-                        title = "Akun",
-                        subtitle = "Kata sandi, keamanan, detail pribadi",
+                        title = Lang.tr("Akun"),
+                        subtitle = Lang.tr("Kata sandi, keamanan, detail pribadi"),
                         dividerTop = false,
                         onClick = { onNavigate(Nav.ACCOUNT) }
                     )
@@ -280,7 +322,7 @@ fun SettingsScreen(
                 // ---- Logout ----
                 SettingsCard {
                     SettingRow(
-                        title = "Logout",
+                        title = Lang.tr("Logout"),
                         titleColor = AppDanger,
                         dividerTop = false,
                         dividerStart = 16.dp,
@@ -295,7 +337,7 @@ fun SettingsScreen(
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            title = { Text("Keluar dari Hermes?") },
+            title = { Text(Lang.tr("Keluar dari Hermes?")) },
             text = {
                 Text(
                     "API key di perangkat ini akan dihapus. " +
@@ -306,10 +348,10 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     confirmLogout = false
                     vm.clearKey { onLogout() }
-                }) { Text("Keluar", color = AppDanger) }
+                }) { Text(Lang.tr("Keluar"), color = AppDanger) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) { Text("Batal") }
+                TextButton(onClick = { confirmLogout = false }) { Text(Lang.tr("Batal")) }
             }
         )
     }

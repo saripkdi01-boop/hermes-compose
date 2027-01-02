@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,7 +47,7 @@ fun ArchivedChatsScreen(
         onDispose { vm.setShowArchived(false) }
     }
 
-    SettingsScaffold(title = "Obrolan yang diarsipkan", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Obrolan yang diarsipkan"), onBack = onBack) { pad ->
         if (conversations.isEmpty()) {
             Column(
                 modifier = Modifier
@@ -96,7 +97,7 @@ fun ArchivedChatsScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = { vm.toggleArchive(c) }) {
-                                Text("Keluarkan")
+                                Text(Lang.tr("Keluarkan"))
                             }
                         }
                     }

@@ -190,10 +190,9 @@ object Markdown {
                     val end = s.indexOf('`', i + 1)
                     if (end in (i + 1) until to) {
                         pushStyle(
+                            // Code89 item 28: tebal bersih, tanpa blok abu.
                             SpanStyle(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                background = Color(0x33000000)
+                                fontWeight = FontWeight.Bold
                             )
                         )
                         append(s.substring(i + 1, end))

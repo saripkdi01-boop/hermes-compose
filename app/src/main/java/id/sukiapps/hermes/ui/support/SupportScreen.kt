@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.support
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,7 @@ fun SupportScreen(
     var linkTick by remember { mutableStateOf(0) }
     val state = SupportCore.stateOf(savedUrl)
 
-    SettingsScaffold(title = "Dukung Hermes", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Dukung Hermes"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -101,7 +102,7 @@ fun SupportScreen(
                                 draft = it
                                 error = null
                             },
-                            label = { Text("https://…") },
+                            label = { Text(Lang.tr("https://…")) },
                             placeholder = {
                                 Text(SupportCore.DEFAULT_URL)
                             },
@@ -138,7 +139,7 @@ fun SupportScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Simpan tautan") }
+                        ) { Text(Lang.tr("Simpan tautan")) }
 
                         if (SupportCore.isOverride(savedUrl)) {
                             Spacer(Modifier.height(8.dp))
@@ -155,7 +156,7 @@ fun SupportScreen(
                                     ).show()
                                 },
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text("Reset ke tautan permanen") }
+                            ) { Text(Lang.tr("Reset ke tautan permanen")) }
                         }
                     }
                 }
@@ -180,8 +181,8 @@ fun SupportScreen(
                         OutlinedTextField(
                             value = tgCommunity,
                             onValueChange = { tgCommunity = it; linkError = null },
-                            label = { Text("Telegram Gabung Komunitas") },
-                            placeholder = { Text("https://t.me/…") },
+                            label = { Text(Lang.tr("Telegram Gabung Komunitas")) },
+                            placeholder = { Text(Lang.tr("https://t.me/…")) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri
@@ -192,8 +193,8 @@ fun SupportScreen(
                         OutlinedTextField(
                             value = tgDeveloper,
                             onValueChange = { tgDeveloper = it; linkError = null },
-                            label = { Text("Telegram Chat Developer") },
-                            placeholder = { Text("https://t.me/…") },
+                            label = { Text(Lang.tr("Telegram Chat Developer")) },
+                            placeholder = { Text(Lang.tr("https://t.me/…")) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri
@@ -204,7 +205,7 @@ fun SupportScreen(
                         OutlinedTextField(
                             value = website,
                             onValueChange = { website = it; linkError = null },
-                            label = { Text("Website SukiApps") },
+                            label = { Text(Lang.tr("Website SukiApps")) },
                             placeholder = {
                                 Text(SupportCore.DEFAULT_WEBSITE_URL)
                             },
@@ -218,7 +219,7 @@ fun SupportScreen(
                         OutlinedTextField(
                             value = discord,
                             onValueChange = { discord = it; linkError = null },
-                            label = { Text("Discord Sunny-go") },
+                            label = { Text(Lang.tr("Discord Sunny-go")) },
                             placeholder = { Text(SupportCore.DEFAULT_DISCORD_URL) },
                             singleLine = true,
                             isError = linkError != null,
@@ -272,7 +273,7 @@ fun SupportScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Simpan tautan komunitas") }
+                        ) { Text(Lang.tr("Simpan tautan komunitas")) }
                     }
                 }
 

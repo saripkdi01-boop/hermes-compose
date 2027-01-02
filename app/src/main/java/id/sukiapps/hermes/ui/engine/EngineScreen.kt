@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.engine
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -74,13 +75,13 @@ fun EngineScreen(onBack: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = onBack) { Text("← Kembali") }
-        Text("Ruang Mesin & Impor Muse", style = MaterialTheme.typography.headlineSmall)
+        TextButton(onClick = onBack) { Text(Lang.tr("← Kembali")) }
+        Text(Lang.tr("Ruang Mesin & Impor Muse"), style = MaterialTheme.typography.headlineSmall)
         Text("Mesin: ${HermesCoreNative.version()} • enam sektor Rust aktif di APK ini.")
-        Text("Impor Data Muse AI (menambah, tidak mengganti)", style = MaterialTheme.typography.titleMedium)
+        Text(Lang.tr("Impor Data Muse AI (menambah, tidak mengganti)"), style = MaterialTheme.typography.titleMedium)
         Text(status)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Pilih file ekspor") }
+            Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text(Lang.tr("Pilih file ekspor")) }
             Button(enabled = preview != null, onClick = {
                 val p = preview ?: return@Button
                 scope.launch(Dispatchers.IO) {
@@ -96,19 +97,19 @@ fun EngineScreen(onBack: () -> Unit) {
                         preview = null
                     }
                 }
-            }) { Text("Impor gabung") }
+            }) { Text(Lang.tr("Impor gabung")) }
             OutlinedButton(onClick = {
                 val snap = File(ctx.filesDir, "imported-claude.snapshot.json")
                 status = if (snap.exists()) { snap.copyTo(storeFile(), overwrite = true); "Undo impor: snapshot dipulihkan." }
                     else "Belum ada snapshot impor."
-            }) { Text("Undo impor") }
+            }) { Text(Lang.tr("Undo impor")) }
         }
-        Text("Shell advanced code84", style = MaterialTheme.typography.titleMedium)
+        Text(Lang.tr("Shell advanced code84"), style = MaterialTheme.typography.titleMedium)
         Text("Pipeline terstruktur allowlist, sesi cwd/env, proses latar + notifikasi, pratinjau dampak, riwayat. Pakai dari chat: shell_run, contoh cat file | grep kata | wc -l. Latar: background=true. Pratinjau: preview=true.")
         Text("Python/JS sesi persisten + reset, SQL pratinjau tulis, observability per tool aktif.")
-        Text("Sandbox 7 lapis code85", style = MaterialTheme.typography.titleMedium)
+        Text(Lang.tr("Sandbox 7 lapis code85"), style = MaterialTheme.typography.titleMedium)
         Text("1 kebijakan rencana+izin+audit, 2 ruang kerja per tugas, 3 runtime berbatas, 4 jaringan default mati, 5 artefak ringkasan+file+hash, 6 checkpoint/rollback/kill switch, 7 jembatan backend antre (backend belum hidup, jujur).")
-        Text("SearXNG lokal", style = MaterialTheme.typography.titleMedium)
+        Text(Lang.tr("SearXNG lokal"), style = MaterialTheme.typography.titleMedium)
         Text(searx)
         Text("Panduan Termux: pkg install searxng, jalankan di 127.0.0.1:8888, lalu cek di sini. Tidak ada fallback diam-diam ke mesin lain.")
         Button(onClick = { scope.launch {
@@ -118,12 +119,12 @@ fun EngineScreen(onBack: () -> Unit) {
                 c.connectTimeout = 2000; c.readTimeout = 2000
                 "SearXNG: HTTP ${c.responseCode} (hidup di HP ini)"
             }.getOrElse { "SearXNG: tidak terjangkau — server Termux belum jalan (jujur, bukan error Hermes)." } }
-        } }) { Text("Cek SearXNG") }
-        Text("Hermes Launcher (opsional)", style = MaterialTheme.typography.titleMedium)
+        } }) { Text(Lang.tr("Cek SearXNG")) }
+        Text(Lang.tr("Hermes Launcher (opsional)"), style = MaterialTheme.typography.titleMedium)
         Row { Switch(checked = launcher, onCheckedChange = { launcher = it; prefs.edit().putBoolean("launcher_mode", it).apply() })
             Text("  Mode home Hermes di dalam APK — bisa dimatikan, tidak memaksa jadi launcher bawaan HP.") }
-        if (launcher) Text("Home Hermes aktif: Chat • Multiagent • Lab • Pengaturan (dari tab bawah).")
-        Text("Status jujur", style = MaterialTheme.typography.titleMedium)
+        if (launcher) Text(Lang.tr("Home Hermes aktif: Chat • Multiagent • Lab • Pengaturan (dari tab bawah)."))
+        Text(Lang.tr("Status jujur"), style = MaterialTheme.typography.titleMedium)
         Text("• Relay server: client siap, server crate siap deploy — server eksternal belum hidup, broadcast antar perangkat belum diklaim.\n" +
             "• Sinkronisasi terenkripsi: siap endpoint pilihan Kapten.\n" +
             "• Backend Lab (Ollama/Penpot/OpenCode): kontrak + antrean job siap, workshop eksternal belum hidup.\n" +

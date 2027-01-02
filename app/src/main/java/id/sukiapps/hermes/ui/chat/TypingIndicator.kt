@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.border
 
@@ -38,7 +39,7 @@ fun TypingIndicator(
     status: String,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "dots")
+    val transition = rememberInfiniteTransition(label = Lang.tr("dots"))
     val alpha by transition.animateFloat(
         initialValue = 0.25f,
         targetValue = 1f,
@@ -46,7 +47,7 @@ fun TypingIndicator(
             animation = tween(700),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pulse"
+        label = Lang.tr("pulse")
     )
     Row(
         modifier = modifier
@@ -87,7 +88,7 @@ fun BouncingDots(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary
 ) {
-    val transition = rememberInfiniteTransition(label = "bouncingDots")
+    val transition = rememberInfiniteTransition(label = Lang.tr("bouncingDots"))
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(3.dp),

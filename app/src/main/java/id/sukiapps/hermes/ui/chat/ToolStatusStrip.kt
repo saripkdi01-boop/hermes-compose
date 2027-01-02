@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.chat
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -273,20 +274,20 @@ fun ToolStatusStrip(
         exit = if (reducedMotion) fadeOut(tween(0)) else fadeOut(tween(160)) + slideOutVertically(tween(180)) { -it / 2 },
         modifier = modifier
     ) {
-        val transition = rememberInfiniteTransition(label = "tool-strip")
+        val transition = rememberInfiniteTransition(label = Lang.tr("tool-strip"))
         val shimmerRaw by transition.animateFloat(
             initialValue = 0f, targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(1400, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
-            ), label = "shimmer"
+            ), label = Lang.tr("shimmer")
         )
         val pulseRaw by transition.animateFloat(
             initialValue = 0.45f, targetValue = 1f,
             animationSpec = infiniteRepeatable(
                 animation = tween(900, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse
-            ), label = "pulse"
+            ), label = Lang.tr("pulse")
         )
         val shimmer = if (reducedMotion) 0.5f else shimmerRaw
         val pulse = if (reducedMotion) 1f else pulseRaw
@@ -372,7 +373,7 @@ fun ToolStatusStrip(
         }
         if (!state.isStreaming && ToolStatusMapper.canContinue(state.toolEvents)) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                TextButton(onClick = onContinue) { Text("Lanjutkan eksplorasi") }
+                TextButton(onClick = onContinue) { Text(Lang.tr("Lanjutkan eksplorasi")) }
             }
         }
     }
@@ -380,7 +381,7 @@ fun ToolStatusStrip(
     if (detailOpen) {
         AlertDialog(
             onDismissRequest = { detailOpen = false },
-            title = { Text("Progres Hermes", Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
+            title = { Text(Lang.tr("Progres Hermes"), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
             text = {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -394,7 +395,7 @@ fun ToolStatusStrip(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                     if (state.toolEvents.isEmpty()) {
-                        Text("Hermes sedang berpikir. Detail tool akan muncul di sini.")
+                        Text(Lang.tr("Hermes sedang berpikir. Detail tool akan muncul di sini."))
                     }
                     pendingApproval?.let { req ->
                         Column(
@@ -424,11 +425,11 @@ fun ToolStatusStrip(
                                 androidx.compose.material3.OutlinedButton(
                                     onClick = { onResolveApproval(false); detailOpen = false },
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Tolak", maxLines = 1, softWrap = false) }
+                                ) { Text(Lang.tr("Tolak"), maxLines = 1, softWrap = false) }
                                 androidx.compose.material3.Button(
                                     onClick = { onResolveApproval(true); detailOpen = false },
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Setujui", maxLines = 1, softWrap = false) }
+                                ) { Text(Lang.tr("Setujui"), maxLines = 1, softWrap = false) }
                             }
                         }
                     }
@@ -502,15 +503,15 @@ fun ToolStatusStrip(
                 Row {
                     if (ToolStatusMapper.canContinue(state.toolEvents)) {
                         TextButton(onClick = { detailOpen = false; onContinue() }) {
-                            Text("Lanjutkan eksplorasi")
+                            Text(Lang.tr("Lanjutkan eksplorasi"))
                         }
                     } else if (state.toolEvents.any { it.phase == "FAILED" }) {
-                        TextButton(onClick = { detailOpen = false; onRetry() }) { Text("Coba lagi") }
+                        TextButton(onClick = { detailOpen = false; onRetry() }) { Text(Lang.tr("Coba lagi")) }
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { detailOpen = false }) { Text("Tutup") }
+                TextButton(onClick = { detailOpen = false }) { Text(Lang.tr("Tutup")) }
             }
         )
     }

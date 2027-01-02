@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -45,7 +46,7 @@ fun UpdateScreen(onBack: () -> Unit) {
         "v${pi.versionName} (${pi.longVersionCode})"
     }
 
-    SettingsScaffold(title = "Pembaruan aplikasi", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Pembaruan aplikasi"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -101,7 +102,7 @@ fun UpdateScreen(onBack: () -> Unit) {
                 ) {
                     Icon(Icons.Filled.ContentCopy, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Salin info versi")
+                    Text(Lang.tr("Salin info versi"))
                 }
                 Text(
                     "Pembaruan didistribusikan langsung oleh Suki. " +

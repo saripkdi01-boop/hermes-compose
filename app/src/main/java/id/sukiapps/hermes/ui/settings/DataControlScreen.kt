@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.app.Activity
 import android.content.Context
@@ -172,7 +173,7 @@ fun DataControlScreen(
         }
     }
 
-    SettingsScaffold(title = "Kontrol data", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Kontrol data"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -235,7 +236,7 @@ fun DataControlScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SettingsCard {
                         SettingSwitchRow(
-                            title = "Bantu sempurnakan model AI kami",
+                            title = Lang.tr("Bantu sempurnakan model AI kami"),
                             checked = vm.improveModel,
                             onCheckedChange = vm::setImproveModel,
                             dividerTop = false
@@ -254,25 +255,25 @@ fun DataControlScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SettingsCard {
                         SettingRow(
-                            title = "Obrolan yang diarsipkan",
+                            title = Lang.tr("Obrolan yang diarsipkan"),
                             dividerTop = false,
                             dividerStart = 16.dp,
                             onClick = { onNavigate(Nav.ARCHIVED) }
                         )
                         SettingRow(
-                            title = "Impor memori ke Hermes",
+                            title = Lang.tr("Impor memori ke Hermes"),
                             dividerTop = true,
                             dividerStart = 16.dp,
                             onClick = { pickFile.launch("*/*") }
                         )
                         SettingRow(
-                            title = "Unduh data agen Anda",
+                            title = Lang.tr("Unduh data agen Anda"),
                             dividerTop = true,
                             dividerStart = 16.dp,
                             trailing = {
                                 Icon(
                                     imageVector = Icons.Filled.Download,
-                                    contentDescription = "Unduh",
+                                    contentDescription = Lang.tr("Unduh"),
                                     modifier = Modifier.size(20.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -294,7 +295,7 @@ fun DataControlScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SettingsCard {
                         SettingRow(
-                            title = "Atur ulang Hermes",
+                            title = Lang.tr("Atur ulang Hermes"),
                             titleColor = AppDanger,
                             dividerTop = false,
                             dividerStart = 16.dp,
@@ -314,10 +315,12 @@ fun DataControlScreen(
         }
     }
 
+    Migration89Card()
+
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Atur ulang Hermes?") },
+            title = { Text(Lang.tr("Atur ulang Hermes?")) },
             text = {
                 Text(
                     "Semua data akan dihapus permanen dari perangkat ini: " +
@@ -329,11 +332,89 @@ fun DataControlScreen(
                 TextButton(onClick = {
                     confirmReset = false
                     doReset()
-                }) { Text("Hapus semua", color = AppDanger) }
+                }) { Text(Lang.tr("Hapus semua"), color = AppDanger) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmReset = false }) { Text("Batal") }
+                TextButton(onClick = { confirmReset = false }) { Text(Lang.tr("Batal")) }
             }
         )
+    }
+}
+
+
+@Composable
+private fun Migration89Card() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pass by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    val createDoc = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(
+            "application/octet-stream")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                val (bytes, count) = id.sukiapps.hermes.domain
+                    .Migration89.exportEncrypted(ctx.filesDir, pass)
+                ctx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(bytes) }
+                "Ekspor migrasi selesai: $count file terenkripsi. " +
+                    "Impor file ini di Hermes 89 dengan passphrase sama."
+            }.getOrElse { "Ekspor gagal: ${it.message}" }
+            withContext(Dispatchers.Main) { status = msg }
+        }
+    }
+    val openDoc = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                val bytes = ctx.contentResolver.openInputStream(uri)
+                    ?.readBytes() ?: error("File tidak terbaca")
+                val (count, rb) = id.sukiapps.hermes.domain
+                    .Migration89.importEncrypted(ctx.filesDir, bytes, pass)
+                "Impor selesai: $count file. Snapshot rollback: " +
+                    rb.name + ". Restart aplikasi agar semua termuat."
+            }.getOrElse {
+                "Impor gagal (passphrase/file?): ${it.message}" }
+            withContext(Dispatchers.Main) { status = msg }
+        }
+    }
+    SettingsCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(Lang.tr("Migrasi data (tes88 → code89)"),
+                fontWeight = FontWeight.SemiBold)
+            Text(Lang.tr("Ekspor terenkripsi jiwa, memori, antrean, dan ") +
+                "jaringan agent (tanpa API key/secret). Impor membuat " +
+                "snapshot rollback otomatis; data lama tidak dihapus.",
+                style = MaterialTheme.typography.bodySmall)
+            androidx.compose.material3.OutlinedTextField(
+                value = pass, onValueChange = { pass = it },
+                label = { Text(Lang.tr("Passphrase migrasi (min. 8)")) },
+                singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input
+                    .PasswordVisualTransformation(),
+                modifier = Modifier)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = {
+                    createDoc.launch("hermes-migrasi-89.hermes89")
+                }) { Text(Lang.tr("Ekspor terenkripsi")) }
+                TextButton(onClick = {
+                    openDoc.launch(arrayOf("*/*"))
+                }) { Text(Lang.tr("Impor migrasi")) }
+                TextButton(onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        val msg = runCatching {
+                            val n = id.sukiapps.hermes.domain
+                                .Migration89.restoreRollback(ctx.filesDir)
+                            "Rollback selesai: $n file dipulihkan."
+                        }.getOrElse { "Rollback: ${it.message}" }
+                        withContext(Dispatchers.Main) { status = msg }
+                    }
+                }) { Text(Lang.tr("Rollback")) }
+            }
+            if (status.isNotBlank()) Text(status,
+                style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -190,27 +192,29 @@ fun SettingsScaffold(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
-                ),
-                title = {
-                    // Code77: layar ber-hero editorial tidak mendobel judul.
-                    if (showTitle) Text(title, style = MaterialTheme.typography.titleLarge)
-                },
-                windowInsets = WindowInsets.statusBars,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
+            // Code87: top bar kompak 48dp, gap di atas ikon kembali
+            // hanya inset status bar, tidak dobel.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali",
+                        contentDescription = Lang.tr("Kembali"),
                         modifier = Modifier.size(HermesIcons.glyph)
                     )
-                    }
-                },
-                actions = actions
-            )
+                }
+                if (showTitle) {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                }
+                Spacer(Modifier.weight(1f))
+                actions()
+            }
         },
         snackbarHost = {
             if (snackbarHostState != null) SnackbarHost(snackbarHostState)

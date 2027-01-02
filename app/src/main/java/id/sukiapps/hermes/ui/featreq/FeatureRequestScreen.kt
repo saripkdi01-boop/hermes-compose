@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.featreq
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,10 +60,10 @@ fun FeatureRequestScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Minta Fitur") },
+                title = { Text(Lang.tr("Minta Fitur")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Kembali")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = Lang.tr("Kembali"))
                     }
                 }
             )
@@ -99,8 +100,8 @@ fun FeatureRequestScreen(
             OutlinedTextField(
                 value = state.request,
                 onValueChange = vm::setRequest,
-                label = { Text("Permintaan fitur") },
-                placeholder = { Text("Contoh: tambahkan tombol salin di setiap pesan") },
+                label = { Text(Lang.tr("Permintaan fitur")) },
+                placeholder = { Text(Lang.tr("Contoh: tambahkan tombol salin di setiap pesan")) },
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -108,14 +109,14 @@ fun FeatureRequestScreen(
                 OutlinedTextField(
                     value = state.owner,
                     onValueChange = vm::setOwner,
-                    label = { Text("Owner") },
+                    label = { Text(Lang.tr("Owner")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = state.repo,
                     onValueChange = vm::setRepo,
-                    label = { Text("Repo") },
+                    label = { Text(Lang.tr("Repo")) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )

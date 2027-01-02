@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.featreq
+import id.sukiapps.hermes.domain.Language as Lang
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -125,7 +126,7 @@ class FeatureRequestViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _state.update { it.copy(pushing = true, snack = null) }
-            val message = "Minta Fitur: " + s.request.trim().take(80)
+            val message = Lang.tr("Minta Fitur: ") + s.request.trim().take(80)
             val r = withContext(Dispatchers.IO) {
                 github.pushFilesGated(
                     gate, pat, s.owner.trim(), s.repo.trim(),

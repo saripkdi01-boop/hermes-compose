@@ -143,7 +143,7 @@ fun HermesEmptyState(
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(HermesSpacing.xxl),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(HermesSpacing.sm)
     ) {

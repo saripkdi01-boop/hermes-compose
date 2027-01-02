@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.sasaran
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -152,7 +153,7 @@ fun SasaranScreen(vm: SasaranViewModel = hiltViewModel()) {
 
     addTo?.let { group ->
         GoalFormDialog(
-            title = "Sasaran baru",
+            title = Lang.tr("Sasaran baru"),
             initialTitle = "",
             initialNote = "",
             initialGroup = group,
@@ -165,7 +166,7 @@ fun SasaranScreen(vm: SasaranViewModel = hiltViewModel()) {
     }
     editing?.let { goal ->
         GoalFormDialog(
-            title = "Ubah sasaran",
+            title = Lang.tr("Ubah sasaran"),
             initialTitle = goal.title,
             initialNote = goal.note,
             initialGroup = goal.group,
@@ -189,16 +190,16 @@ fun SasaranScreen(vm: SasaranViewModel = hiltViewModel()) {
     deleting?.let { goal ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Hapus sasaran?") },
+            title = { Text(Lang.tr("Hapus sasaran?")) },
             text = { Text("Sasaran \"${goal.title}\" akan dihapus permanen.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.delete(goal.id)
                     deleting = null
-                }) { Text("Hapus", color = AppDanger) }
+                }) { Text(Lang.tr("Hapus"), color = AppDanger) }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("Batal") }
+                TextButton(onClick = { deleting = null }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -333,25 +334,25 @@ private fun GoalRow(
             IconButton(onClick = { menuOpen = true }) {
                 Icon(
                     Icons.Filled.MoreVert,
-                    contentDescription = "Aksi",
+                    contentDescription = Lang.tr("Aksi"),
                     tint = cs.onSurfaceVariant
                 )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text("Ubah") },
+                    text = { Text(Lang.tr("Ubah")) },
                     onClick = { menuOpen = false; onEdit() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Pindah grup") },
+                    text = { Text(Lang.tr("Pindah grup")) },
                     onClick = { menuOpen = false; onMove() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Tunda") },
+                    text = { Text(Lang.tr("Tunda")) },
                     onClick = { menuOpen = false; onSnooze() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Hapus", color = AppDanger) },
+                    text = { Text(Lang.tr("Hapus"), color = AppDanger) },
                     onClick = { menuOpen = false; onDelete() }
                 )
             }
@@ -459,21 +460,21 @@ private fun GoalFormDialog(
                 OutlinedTextField(
                     value = t,
                     onValueChange = { t = it },
-                    label = { Text("Judul") },
+                    label = { Text(Lang.tr("Judul")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = n,
                     onValueChange = { n = it },
-                    label = { Text("Catatan") },
+                    label = { Text(Lang.tr("Catatan")) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = g,
                     onValueChange = { g = it },
-                    label = { Text("Grup") },
+                    label = { Text(Lang.tr("Grup")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -483,10 +484,10 @@ private fun GoalFormDialog(
             TextButton(
                 onClick = { onSave(t, n, g) },
                 enabled = t.isNotBlank()
-            ) { Text("Simpan") }
+            ) { Text(Lang.tr("Simpan")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(Lang.tr("Batal")) }
         }
     )
 }
@@ -500,12 +501,12 @@ private fun MoveGroupDialog(
     var g by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pindah grup", fontWeight = FontWeight.Bold) },
+        title = { Text(Lang.tr("Pindah grup"), fontWeight = FontWeight.Bold) },
         text = {
             OutlinedTextField(
                 value = g,
                 onValueChange = { g = it },
-                label = { Text("Nama grup") },
+                label = { Text(Lang.tr("Nama grup")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -514,10 +515,10 @@ private fun MoveGroupDialog(
             TextButton(
                 onClick = { onSave(g) },
                 enabled = g.isNotBlank()
-            ) { Text("Pindahkan") }
+            ) { Text(Lang.tr("Pindahkan")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(Lang.tr("Batal")) }
         }
     )
 }

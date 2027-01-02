@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.history
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -128,26 +129,26 @@ fun DrawerContent(
                     modifier = Modifier.size(HermesIcons.glyph)
                 )
                 Spacer(Modifier.width(HermesIcons.iconTextGap))
-                Text("Chat baru")
+                Text(Lang.tr("Chat baru"))
             }
             Spacer(Modifier.height(8.dp))
             DrawerMenuItem(
-                label = "Aktivitas",
+                label = Lang.tr("Aktivitas"),
                 icon = Icons.Filled.Checklist,
                 onClick = onOpenAktivitas
             )
             DrawerMenuItem(
-                label = "Minta Fitur",
+                label = Lang.tr("Minta Fitur"),
                 icon = Icons.Filled.Build,
                 onClick = onOpenMintaFitur
             )
             DrawerMenuItem(
-                label = "Riwayat Izin",
+                label = Lang.tr("Riwayat Izin"),
                 icon = Icons.Filled.History,
                 onClick = onOpenAudit
             )
             DrawerMenuItem(
-                label = "Pengaturan",
+                label = Lang.tr("Pengaturan"),
                 icon = Icons.Filled.Settings,
                 onClick = onOpenSettings
             )
@@ -155,7 +156,7 @@ fun DrawerContent(
             OutlinedTextField(
                 value = state.query,
                 onValueChange = vm::setQuery,
-                placeholder = { Text("Cari percakapan…") },
+                placeholder = { Text(Lang.tr("Cari percakapan…")) },
                 leadingIcon = {
                     Icon(
                         Icons.Filled.Search,
@@ -173,12 +174,12 @@ fun DrawerContent(
                 FilterChip(
                     selected = !state.showArchived,
                     onClick = { vm.setShowArchived(false) },
-                    label = { Text("Aktif") }
+                    label = { Text(Lang.tr("Aktif")) }
                 )
                 FilterChip(
                     selected = state.showArchived,
                     onClick = { vm.setShowArchived(true) },
-                    label = { Text("Arsip") }
+                    label = { Text(Lang.tr("Arsip")) }
                 )
             }
         }
@@ -218,7 +219,7 @@ fun DrawerContent(
                                     if (c.pinned) {
                                         Icon(
                                             Icons.Filled.PushPin,
-                                            contentDescription = "Disematkan",
+                                            contentDescription = Lang.tr("Disematkan"),
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                         Spacer(Modifier.width(4.dp))
@@ -247,7 +248,7 @@ fun DrawerContent(
                             onDismissRequest = { menuFor = null }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Ganti nama") },
+                                text = { Text(Lang.tr("Ganti nama")) },
                                 leadingIcon = { Icon(Icons.Filled.Edit, null) },
                                 onClick = {
                                     renaming = c
@@ -272,7 +273,7 @@ fun DrawerContent(
                                 onClick = { vm.toggleArchive(c); menuFor = null }
                             )
                             DropdownMenuItem(
-                                text = { Text("Hapus") },
+                                text = { Text(Lang.tr("Hapus")) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, null) },
                                 onClick = { deleting = c; menuFor = null }
                             )
@@ -298,7 +299,7 @@ fun DrawerContent(
     renaming?.let { c ->
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("Ganti nama") },
+            title = { Text(Lang.tr("Ganti nama")) },
             text = {
                 TextField(
                     value = renameText,
@@ -311,10 +312,10 @@ fun DrawerContent(
                 TextButton(onClick = {
                     vm.rename(c.id, renameText)
                     renaming = null
-                }) { Text("Simpan") }
+                }) { Text(Lang.tr("Simpan")) }
             },
             dismissButton = {
-                TextButton(onClick = { renaming = null }) { Text("Batal") }
+                TextButton(onClick = { renaming = null }) { Text(Lang.tr("Batal")) }
             }
         )
     }
@@ -323,16 +324,16 @@ fun DrawerContent(
     deleting?.let { c ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Hapus percakapan?") },
+            title = { Text(Lang.tr("Hapus percakapan?")) },
             text = { Text("\"${c.title}\" dan seluruh pesannya akan dihapus permanen.") },
             confirmButton = {
                 TextButton(onClick = {
                     vm.delete(c.id)
                     deleting = null
-                }) { Text("Hapus") }
+                }) { Text(Lang.tr("Hapus")) }
             },
             dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("Batal") }
+                TextButton(onClick = { deleting = null }) { Text(Lang.tr("Batal")) }
             }
         )
     }

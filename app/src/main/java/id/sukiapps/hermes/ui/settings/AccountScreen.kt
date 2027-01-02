@@ -1,4 +1,5 @@
 package id.sukiapps.hermes.ui.settings
+import id.sukiapps.hermes.domain.Language as Lang
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +51,7 @@ fun AccountScreen(
         hasKey = KeyVault.hasKey(ctx)
     }
 
-    SettingsScaffold(title = "Akun", onBack = onBack) { pad ->
+    SettingsScaffold(title = Lang.tr("Akun"), onBack = onBack) { pad ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -77,7 +78,7 @@ fun AccountScreen(
                 }
                 SettingsCard {
                     SettingRow(
-                        title = "API key",
+                        title = Lang.tr("API key"),
                         dividerTop = false,
                         dividerStart = 16.dp,
                         trailing = {
@@ -92,7 +93,7 @@ fun AccountScreen(
                         onClick = onOpenKeySetup
                     )
                     SettingRow(
-                        title = "Model aktif",
+                        title = Lang.tr("Model aktif"),
                         dividerStart = 16.dp,
                         trailing = {
                             Text(
@@ -104,7 +105,7 @@ fun AccountScreen(
                         onClick = null
                     )
                     SettingRow(
-                        title = "Nama agen",
+                        title = Lang.tr("Nama agen"),
                         dividerStart = 16.dp,
                         trailing = {
                             Text(
@@ -119,7 +120,7 @@ fun AccountScreen(
                 Button(
                     onClick = onOpenKeySetup,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Kelola API key") }
+                ) { Text(Lang.tr("Kelola API key")) }
             }
         }
     }
